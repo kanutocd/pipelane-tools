@@ -1,0 +1,155 @@
+# pipelane-tools plan
+
+Locked 23 December 2026. Change it only with a dated entry in `decisions.md`.
+
+## Goal
+
+A small family of Unix-style tools for text streams and many files, starting with logs, that show what pipelane is for. It grows out of the admiration for Unix pipelines that inspired pipelane itself.
+
+**OS pipes between tools, pipelane inside each tool.** Every binary does one job, reads files or stdin, writes stdout and sends errors to stderr.
+
+```sh
+pl-grep --rotated ' 500 ' access.log* | pl-stat count
+pl-cat access.log* | awk '{print $1}' | sort | uniq -c
+pl-grep --unordered timeout app.log* | head
+```
+
+## What fits
+
+The work must split into independent pieces that are worth running in parallel.
+
+| Source | Fit |
+|---|---|
+| Logs, JSON Lines, database dumps, source trees | Good, especially across many files |
+| stdin from another program | Works, with lanes processing batches of lines |
+| Slow I/O, such as URLs or object storage | Good in principle; needs a new source, not in v1 |
+| One huge gzip file | Weak: decompression stays on one core |
+| Very small work per item | Weak: handoffs can cost more than the work |
+
+v1 reads lines. CSV is not supported as records, because a quoted field can span lines.
+
+## Workspace
+
+```text
+pipelane-tools/
+  crates/pipelane-tools-core   # library: file sources, records, gzip, output, exit handling
+  crates/pipelane-cat    # binary pl-cat
+  crates/pipelane-grep   # binary pl-grep
+  crates/pipelane-stat   # binary pl-stat
+```
+
+The binaries depend on `pipelane = "0.5"`. The MSRV is 1.85. The four `pipelane-*` crate names were free on crates.io on 23 December 2026. Binary names have not been checked against distro packages.
+
+## The tools
+
+| Binary | Job | v1 options |
+|---|---|---|
+| `pl-cat` | Decompress many files in parallel and emit their lines | `-n` |
+| `pl-grep` | Search plain and gzip files | `-i`, `-F`, `-n`, `-c`, `-l`, `-m NUM`, `-q`, `-h` |
+| `pl-stat` | Summarize lines or JSON Lines | `count`, `sum`, `avg`, `min`, `max`, percentiles, `by FIELD` |
+
+Shared by all three: `--unordered`, `--rotated`, `-j NUM`.
+
+A new binary needs a reason to exist: parallel work that coreutils and common tools don't already do well.
+
+## Ordered and unordered
+
+Every tool offers both. Ordered is the default.
+
+| Mode | Output | Stages | Trade-off |
+|---|---|---|---|
+| Ordered | Same bytes every run, files in the order given | `*_ordered_n` | Buffering, or lanes wait |
+| `--unordered` | Lines arrive as they are ready | `pipe_n`, `flat_pipe_n` | Files interleave |
+
+- Chunks always end on a line boundary, so interleaving never splits a line.
+- `pl-grep --unordered` prefixes file names whenever it searches several files.
+- Input order is separate: files are read as given, and `--rotated` sorts them oldest first by rotation age.
+- For `pl-stat`, ordering affects only the last digits of floating-point sums.
+
+### Keeping ordered mode parallel
+
+Streaming chunks through `flat_pipe_ordered_n` does not stay parallel when files produce much output. A lane that is not next in line stops after about two chunks. In a test with four lanes, three later files produced 6 of 300 chunks while the first was slow.
+
+Proposal: in ordered mode, each lane finishes its whole file into a buffer and returns it through `pipe_ordered_n`. Past a memory limit, the buffer spills to a temporary file.
+
+- Gain: up to `-j` files are processed at once.
+- Cost: nothing prints until the first file is done, and large outputs use disk.
+- Alternative: make reply buffering configurable in pipelane. This changes the library, and more buffering alone still needs a memory bound.
+
+Phase 0 decides between these with measurements.
+
+## pipelane-tools-core
+
+- File sources keep the given order. Rotation sorting is an option: `.10.gz`, `.2.gz`, `.1`, then the live file, and dated files by date.
+- Records are lines in v1.
+- Reading: gzip detected by magic bytes, decoded with `flate2`'s `MultiGzDecoder`.
+- Line-aligned chunks of about 64 KiB, with a cap for very long lines.
+- File errors reported as data, so one bad file does not stop the run.
+- Broken pipe, stop flag and exit status handling.
+
+Extract it from real code. Add an API only when a second binary needs it.
+
+## Unix behavior
+
+| Topic | Rule |
+|---|---|
+| Exit status | 0 success, 2 error. `pl-grep` also returns 1 for no match, and 0 for `-q` with a match even after an error |
+| Broken pipe | Stop quietly |
+| Matching | `regex::bytes`. Its syntax differs from `grep`; document it |
+| Live stdin | Use a batch size of 1 and flush, so lines are not held back |
+| Quiet stdin | pipelane cannot cancel a source blocked in a read. After an early stop, flush and exit the process |
+| Non-JSON line in `pl-stat` | Skip it and report the number skipped |
+
+## pl-stat notes
+
+Syntax: one quoted expression, then the files.
+
+```sh
+pl-stat count access.jsonl
+pl-stat 'count, avg(ms), p95(ms) by path' access.jsonl
+pl-grep -h '"status":500' *.jsonl | pl-stat 'count by path'
+```
+
+```text
+expression = aggregate {"," aggregate} ["by" field {"," field}]
+aggregate  = "count" | function "(" field ")"
+function   = "sum" | "avg" | "min" | "max" | "pNN"
+```
+
+- No filtering, sorting or limits in the expression. Use `pl-grep`, `sort` and `head`.
+- Output is tab-separated with a header row, or JSON Lines with `--json`.
+- `count` alone counts any lines. Fields need JSON Lines, and a dot reaches into nested objects (`http.status`).
+- A record missing a needed field, or holding a non-number where a number is needed, is skipped and reported.
+- Use `pl-grep -h` (no file names) when piping JSON from several files.
+
+With file arguments, each lane summarizes one file and `try_reduce` merges the summaries. From stdin, lanes summarize batches of lines. Percentiles need a mergeable sketch with a stated error bound. Group cardinality needs a limit.
+
+## Status
+
+- [ ] Phase 0: spike
+- [ ] Phase 1: `pl-grep` core
+- [ ] Phase 2: `pl-grep` options
+- [ ] Phase 3: `pl-cat`
+- [ ] Phase 4: `pl-stat`
+- [ ] Phase 5: release
+
+## Phases
+
+| Phase | Delivers | Done when |
+|---|---|---|
+| 0. Spike | Ordered and unordered reading of `.gz` files | Time and memory for even and skewed sets; ordered design chosen |
+| 1. `pl-grep` core | Search, rotation sort, both modes | Ordered output matches `zgrep -E` over files in the same order; unordered has the same lines |
+| 2. `pl-grep` options | v1 options and exit statuses | Comparison tests on syntax both tools share |
+| 3. `pl-cat` | Second binary; extract `pipelane-tools-core` | Ordered output matches `zcat -f` over files in the same order |
+| 4. `pl-stat` | Aggregation from files and stdin | Results match a serial pass; percentiles within bound |
+| 5. Release | Hardening, docs, benchmarks, CI | Library published first, then the binaries |
+
+Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
+
+## Benchmarks
+
+Compare `pl-grep` with a `zgrep` loop and `rg -z`, `pl-cat` with `zcat`, and `pl-stat` with `angle-grinder`. Give compared tools the same file order. Use many similar files, one huge oldest file among small ones, and rare and frequent matches. Run both modes, and `-j 1` against the default.
+
+## Not planned
+
+Live tailing with timestamp merging, SQL queries, clones of coreutils. `lnav` already covers the first two.
