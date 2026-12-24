@@ -106,3 +106,18 @@ Each file buffers and spills, and the file next in line writes straight to stdou
 The 64 MiB budget limits buffered output, not process memory (105 MiB peak measured).
 
 The earlier `unordered` mismatches no longer block `--unordered`. The two saved failures were single-bit flips in the `grep` reference files, on a machine with a known memory defect.
+## 2026-12-24: `pl-grep` core choices
+
+- Two options beyond the plan's list, both needed to test and control spilling: `--spill-dir DIR` (default: the temporary directory) and `--buffer-mem SIZE` (default 64M).
+- Spill files come from the `tempfile` crate: unlinked on Unix, delete-on-close on Windows.
+- A line over 64 MiB is skipped and reported. The spike split long lines at 1 MiB, which changes what matches and adds newlines.
+- What was read from a file before an error is searched and printed. The spike dropped that file's buffer.
+- Binary input is treated as text.
+- `--rotated` groups rotations of one log. Groups keep the order in which they first appear.
+- Only the first `-` reads stdin.
+- A closed pipe sets a stop flag checked before every read. A read that is already blocked cannot be cancelled, so with stdin among the inputs the process exits.
+- Exit status is 0 or 2. Status 1 comes with the other exit statuses in Phase 2.
+
+**Correction to the 2026-12-23 entry on ordered mode.** Lanes cannot finish about 64 files ahead. In pipelane 0.5.0 a lane that returns a result out of turn waits for its turn, so only `-j` minus 1 later files finish while the first is being searched (checked with `-j 4`: files 1 to 3 finished, and no other until file 0 did). The 64-batch lead applies only to batches with no output. The shared memory budget still holds. It also means a big first file leaves the other lanes idle after one file each, which fits the small gain on the "skew, big first" set. Not changed here.
+
+**Open for Phase 5:** zero padding after a gzip stream is reported as an error.

@@ -10,7 +10,10 @@ license = "MIT"
 authors = ["Ken C. Demanawa <kenneth.c.demanawa@gmail.com>"]
 
 [workspace.dependencies]
+flate2 = "1.1.11"
 pipelane = "0.5"
+regex = "1.13.2"
+tempfile = "3.27"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
