@@ -141,7 +141,7 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - A line over 64 MiB is copied in pieces. With `--unordered` and several files it is skipped and reported, because pieces would mix with other files' lines.
 - The BSD `gzip -cdf` on macOS drops files of 1 to 3 bytes. `pl-cat` prints them, and the comparison test leaves them out.
 
-## 2026-12-24: `pl-stat` design (proposed, not yet accepted)
+## 2026-12-24: `pl-stat` design
 
 ### Percentiles: a log-bucket sketch, written in `pipelane-stat`
 
