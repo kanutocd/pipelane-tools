@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 /// Bytes asked of each read, and the usual size of a block.
 const CHUNK: usize = 64 * 1024;
-/// A longer line is skipped and reported: splitting it would change matches.
+/// A longer line is skipped and reported, unless the caller has it split.
 const MAX_LINE: usize = 64 * 1024 * 1024;
 
 /// Where lines are read from.
@@ -62,7 +62,7 @@ fn decode(mut raw: impl Read + Send + 'static) -> io::Result<Box<dyn Read + Send
 }
 
 /// Splits an input into blocks that end on a line boundary. Only the last block
-/// of an input may lack the newline.
+/// of an input, and the pieces of a split line, may lack the newline.
 pub struct Blocks {
     reader: Option<Box<dyn Read + Send>>,
     pending: Vec<u8>,
@@ -71,6 +71,7 @@ pub struct Blocks {
     /// Set when the run is over; checked before every read.
     stop: Arc<AtomicBool>,
     max_line: usize,
+    split: bool,
     skipping: bool,
     error: Option<io::Error>,
 }
@@ -85,9 +86,17 @@ impl Blocks {
             live,
             stop,
             max_line: MAX_LINE,
+            split: false,
             skipping: false,
             error: None,
         }
+    }
+
+    /// Hands out a very long line in pieces instead of skipping it, for a
+    /// caller that only copies bytes.
+    pub fn split_long_lines(mut self) -> Self {
+        self.split = true;
+        self
     }
 }
 
@@ -144,6 +153,9 @@ impl Iterator for Blocks {
                 return Some(Ok(std::mem::replace(&mut self.pending, rest)));
             }
             if lines == 0 && self.pending.len() > self.max_line {
+                if self.split {
+                    return Some(Ok(std::mem::take(&mut self.pending)));
+                }
                 self.pending = Vec::new();
                 self.skipping = true;
                 let message = format!("skipped a line longer than {} bytes", self.max_line);
@@ -206,5 +218,17 @@ mod tests {
         let kept: Vec<u8> = ok.into_iter().flatten().flatten().collect();
         assert_eq!(errors.len(), 1);
         assert_eq!(kept, b"before\nafter\n");
+    }
+
+    #[test]
+    fn a_split_line_loses_nothing() -> io::Result<()> {
+        let mut text = vec![b'x'; 5 * CHUNK];
+        text.extend_from_slice(b"\nafter\n");
+        let mut split = blocks(io::Cursor::new(text.clone()), &Arc::default()).split_long_lines();
+        split.max_line = CHUNK;
+        let parts: Vec<_> = split.collect::<io::Result<_>>()?;
+        assert!(parts.len() > 2);
+        assert_eq!(parts.concat(), text);
+        Ok(())
     }
 }

@@ -133,3 +133,10 @@ The earlier `unordered` mismatches no longer block `--unordered`. The two saved 
 BSD `grep` on macOS prints every line under `-m0`, `-cm0` and `-lm0`, and exits 1. `pl-grep` prints nothing and exits 1, as GNU `grep` does. The `zgrep` comparison test expects no output for these options instead of the local tool's.
 
 Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only the name, so the test asks the local tool for `-l` alone.
+
+## 2026-12-24: `pl-cat` behavior
+
+- Ordered output matches `gzip -cdf` byte for byte, so lines can join across files. `--unordered` with several files adds the missing newline, so that lines from different files never merge.
+- `-n` numbers the output as `cat -n` would, across files.
+- A line over 64 MiB is copied in pieces. With `--unordered` and several files it is skipped and reported, because pieces would mix with other files' lines.
+- The BSD `gzip -cdf` on macOS drops files of 1 to 3 bytes. `pl-cat` prints them, and the comparison test leaves them out.

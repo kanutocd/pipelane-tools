@@ -138,8 +138,10 @@ dependencies = [
 name = "pipelane-cat"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pipelane",
  "pipelane-tools-core",
+ "tempfile",
 ]
 
 [[package]]
@@ -166,6 +168,7 @@ name = "pipelane-tools-core"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "pipelane",
  "tempfile",
 ]
 

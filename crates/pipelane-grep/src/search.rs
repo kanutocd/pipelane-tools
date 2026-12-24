@@ -1,12 +1,13 @@
 //! The pipelines. Ordered mode buffers each input and lets the one that is next
 //! in line write directly; unordered mode writes chunks as they are ready.
 
-use pipelane::{stream, Pipelane};
+use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
-use pipelane_tools_core::spill::{Budget, Buffer};
+use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
+use pipelane_tools_core::spill::Budget;
 use regex::bytes::Regex;
 use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// What is printed for the matches of an input.
@@ -53,18 +54,10 @@ pub struct Search {
     pub options: Options,
 }
 
-/// State of one run, shared with the lanes.
-#[derive(Default)]
-struct Run {
-    /// Nothing more will be written. Checked before every read of an input.
-    stop: Arc<AtomicBool>,
-    /// Index of the input that may write directly in ordered mode.
-    turn: AtomicUsize,
-}
-
 /// What the writer has seen, and the exit status that follows from it.
 struct Report {
-    run: Arc<Run>,
+    /// Nothing more will be written. Checked before every read of an input.
+    stop: Arc<AtomicBool>,
     failed: bool,
     matched: bool,
     /// A source may be blocked in a read, which pipelane cannot cancel.
@@ -80,12 +73,22 @@ impl Report {
 
     /// Ends the run after an error that no other input can get past.
     fn abort(&mut self, error: &io::Error) {
-        self.run.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Relaxed);
         if error.kind() != io::ErrorKind::BrokenPipe {
             self.problem(&error.to_string());
         }
         if self.exit_on_stop {
             std::process::exit(i32::from(self.status()));
+        }
+    }
+
+    fn finished(&mut self, done: Finished) {
+        self.matched |= done.matched;
+        for problem in &done.problems {
+            self.problem(problem);
+        }
+        if let Err(error) = done.written {
+            self.abort(&error);
         }
     }
 
@@ -98,7 +101,7 @@ impl Report {
     }
 
     fn stopped(&self) -> bool {
-        self.run.stop.load(Ordering::Relaxed)
+        self.stop.load(Ordering::Relaxed)
     }
 }
 
@@ -142,13 +145,6 @@ fn scan(
 
 fn newlines(block: &[u8]) -> u64 {
     block.iter().filter(|&&b| b == b'\n').count() as u64
-}
-
-/// Output of an input, ending on a line boundary. It can be empty.
-struct Chunk {
-    bytes: Vec<u8>,
-    /// A line matched in the making of this chunk.
-    matched: bool,
 }
 
 /// The output for one input: one chunk per block, then the count or name if
@@ -240,21 +236,11 @@ impl Iterator for Matches {
     }
 }
 
-/// What a lane hands to the writer for one input.
-struct Done {
-    index: usize,
-    buffer: Buffer,
-    matched: bool,
-    problems: Vec<String>,
-    fatal: Option<io::Error>,
-}
-
 impl Search {
     /// Searches every input and returns the exit status.
     pub fn run(self, inputs: Vec<Input>, unordered: bool) -> u8 {
-        let run = Arc::new(Run::default());
         let mut report = Report {
-            run: Arc::clone(&run),
+            stop: Arc::default(),
             failed: false,
             matched: false,
             exit_on_stop: inputs.iter().any(|i| matches!(i, Input::Stdin)),
@@ -264,7 +250,7 @@ impl Search {
         if matches!(inputs[..], [Input::Stdin]) && !self.options.stops_early() {
             self.stdin(unordered, &mut report);
         } else {
-            self.files(inputs, unordered, &run, &mut report);
+            self.files(inputs, unordered, &mut report);
         }
         report.status()
     }
@@ -282,7 +268,7 @@ impl Search {
         } = self.options;
         // Lanes get blocks out of turn, so each is numbered before it is sent.
         let mut next = 1;
-        let blocks = Blocks::new(reader, true, Arc::clone(&report.run.stop)).map(move |block| {
+        let blocks = Blocks::new(reader, true, Arc::clone(&report.stop)).map(move |block| {
             let first = next;
             if line_numbers {
                 next += block.as_ref().map_or(1, |b| newlines(b));
@@ -319,7 +305,7 @@ impl Search {
         }
     }
 
-    fn files(self, inputs: Vec<Input>, unordered: bool, run: &Arc<Run>, report: &mut Report) {
+    fn files(self, inputs: Vec<Input>, unordered: bool, report: &mut Report) {
         let Self {
             pattern,
             lanes,
@@ -334,7 +320,7 @@ impl Search {
             .filter(|i| !matches!(i, Input::Stdin) || !std::mem::replace(&mut seen_stdin, true))
             .collect();
         let lanes = lanes.min(inputs.len());
-        let stop = Arc::clone(&run.stop);
+        let stop = Arc::clone(&report.stop);
         let open = move |input: Input| {
             let mut prefix = Vec::new();
             if named && !options.no_names {
@@ -378,83 +364,10 @@ impl Search {
                     Err(message) => report.problem(&message),
                 });
         } else {
-            let indexed: Vec<(usize, Input)> = inputs.into_iter().enumerate().collect();
-            ordered(stream(indexed), lanes, open, budget, run, report);
+            let stop = Arc::clone(&report.stop);
+            write_in_order(inputs, lanes, budget, stop, open, io::stdout, |done| {
+                report.finished(done);
+            });
         }
     }
-}
-
-/// Only the writer moves the turn, after it has written everything before it,
-/// so there is never more than one writer.
-fn ordered(
-    source: Pipelane<(usize, Input)>,
-    lanes: usize,
-    open: impl Fn(Input) -> Matches + Send + Sync + 'static,
-    budget: Arc<Budget>,
-    run: &Arc<Run>,
-    report: &mut Report,
-) {
-    let lane_run = Arc::clone(run);
-    source
-        .pipe_ordered_n(lanes, move |(index, input): (usize, Input)| {
-            let mut done = Done {
-                index,
-                buffer: Buffer::new(Arc::clone(&budget)),
-                matched: false,
-                problems: Vec::new(),
-                fatal: None,
-            };
-            for item in open(input) {
-                let chunk = match item {
-                    Ok(chunk) => {
-                        done.matched |= chunk.matched;
-                        chunk.bytes
-                    }
-                    Err(problem) => {
-                        done.problems.push(problem);
-                        continue;
-                    }
-                };
-                let result = if lane_run.turn.load(Ordering::Acquire) == index {
-                    done.buffer
-                        .drain_to(&mut io::stdout())
-                        .and_then(|()| write(&chunk))
-                        // Nothing more can be written, so stop the other lanes
-                        // now rather than when the writer gets this result.
-                        .inspect_err(|_| lane_run.stop.store(true, Ordering::Relaxed))
-                } else if chunk.is_empty() {
-                    Ok(())
-                } else {
-                    done.buffer.push(chunk)
-                };
-                if let Err(error) = result {
-                    done.fatal = Some(error);
-                    break;
-                }
-            }
-            done
-        })
-        .for_each(|mut done| {
-            // After an abort, later results are dropped unwritten. The stop
-            // flag alone does not say so: a lane may have set it for an input
-            // whose result is still to come.
-            if report.run.turn.load(Ordering::Relaxed) != done.index {
-                return;
-            }
-            report.matched |= done.matched;
-            let written = match done.fatal.take() {
-                Some(error) => Err(error),
-                None => done
-                    .buffer
-                    .drain_to(&mut io::stdout())
-                    .and_then(|()| io::stdout().flush()),
-            };
-            for problem in &done.problems {
-                report.problem(problem);
-            }
-            match written {
-                Ok(()) => report.run.turn.store(done.index + 1, Ordering::Release),
-                Err(error) => report.abort(&error),
-            }
-        });
 }

@@ -2,13 +2,23 @@
 
 Unix-style tools for text streams and many files, built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** `pl-grep` has its v1 options. `pl-cat` and `pl-stat` are not implemented yet.
+**Status:** `pl-grep` and `pl-cat` have their v1 options. `pl-stat` is not implemented yet.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
 | `pl-cat`  | Decompress many files in parallel and emit their lines |
 | `pl-grep` | Search plain and gzip files                            |
 | `pl-stat` | Summarize lines or JSON Lines                          |
+
+## pl-cat
+
+```sh
+pl-cat app.log*                       # like zcat -f, in the order given
+pl-cat --rotated -n access.log*       # oldest first, numbered
+pl-cat --unordered app.log* | head    # lines as they are read
+```
+
+`pl-cat --help` lists the options. Ordered output is what `zcat -f` prints, so a file with no final newline joins the next one. With `--unordered` and several files, `pl-cat` ends such lines instead.
 
 ## pl-grep
 

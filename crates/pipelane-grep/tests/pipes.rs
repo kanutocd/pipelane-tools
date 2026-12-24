@@ -102,3 +102,36 @@ fn a_closed_pipe_stops_a_search_of_quiet_stdin() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_line_from_live_stdin_after_a_file_is_not_held_back() -> io::Result<()> {
+    let _alone = alone();
+    let dir = tempfile::tempdir()?;
+    write(dir.path(), "file", b"hit in a file\n")?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pl-grep"))
+        .current_dir(dir.path())
+        .args(["-h", "-j2", "hit", "file", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take();
+    if let Some(stdin) = &mut stdin {
+        stdin.write_all(b"hit live\n")?;
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    if let Some(mut stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut got = vec![0; b"hit in a file\nhit live\n".len()];
+            let _ = sender.send(stdout.read_exact(&mut got).map(|()| got));
+        });
+    }
+    // Stdin stays open, so nothing but the line itself can bring it out.
+    let got = receiver.recv_timeout(Duration::from_secs(10));
+    child.kill()?;
+    child.wait()?;
+    match got {
+        Ok(got) => assert_eq!(got?, b"hit in a file\nhit live\n"),
+        Err(_) => panic!("the line from stdin was held back"),
+    }
+    Ok(())
+}

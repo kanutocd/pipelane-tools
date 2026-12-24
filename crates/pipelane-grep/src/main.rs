@@ -3,13 +3,10 @@
 mod args;
 mod search;
 
-use pipelane_tools_core::{rotation, spill, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, rotation, spill, EXIT_ERROR};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
-
-/// More lanes than this only cost threads.
-const MAX_LANES: usize = 256;
 
 fn run() -> Result<u8, String> {
     let mut args = match args::parse(std::env::args_os().skip(1))? {
@@ -31,10 +28,7 @@ fn run() -> Result<u8, String> {
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }
-    let lanes = args
-        .lanes
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from))
-        .min(MAX_LANES);
+    let lanes = lanes(args.lanes);
     let spill_dir = args.spill_dir.unwrap_or_else(std::env::temp_dir);
     let search = search::Search {
         pattern,
