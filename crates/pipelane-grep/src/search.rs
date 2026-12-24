@@ -9,10 +9,48 @@ use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
+/// What is printed for the matches of an input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Output {
+    Lines,
+    /// `-c`
+    Count,
+    /// `-l`
+    Names,
+    /// `-q`
+    Quiet,
+}
+
+/// How to search, shared with the lanes.
+#[derive(Clone, Copy)]
+pub struct Options {
+    pub output: Output,
+    pub line_numbers: bool,
+    /// Matching lines to stop after, in each input.
+    pub max_count: u64,
+    pub no_names: bool,
+}
+
+impl Options {
+    /// `-l` and `-q` know their answer after one match.
+    fn limit(&self) -> u64 {
+        match self.output {
+            Output::Lines | Output::Count => self.max_count,
+            Output::Names | Output::Quiet => self.max_count.min(1),
+        }
+    }
+
+    /// Whether reading has to stop as soon as the answer is known.
+    fn stops_early(&self) -> bool {
+        self.limit() != u64::MAX
+    }
+}
+
 pub struct Search {
     pub pattern: Regex,
     pub lanes: usize,
     pub budget: Arc<Budget>,
+    pub options: Options,
 }
 
 /// State of one run, shared with the lanes.
@@ -28,6 +66,7 @@ struct Run {
 struct Report {
     run: Arc<Run>,
     failed: bool,
+    matched: bool,
     /// A source may be blocked in a read, which pipelane cannot cancel.
     exit_on_stop: bool,
 }
@@ -54,7 +93,7 @@ impl Report {
         if self.failed {
             pipelane_tools_core::EXIT_ERROR
         } else {
-            0
+            u8::from(!self.matched)
         }
     }
 
@@ -69,29 +108,62 @@ fn write(chunk: &[u8]) -> io::Result<()> {
     out.flush()
 }
 
-/// The matching lines of a block, each with `prefix` and a newline.
-fn grep(pattern: &Regex, prefix: &[u8], block: &[u8]) -> Vec<u8> {
+/// Matches up to `limit` lines of a block and returns how many matched. With
+/// `output`, also returns them, each with the prefix, its line number if the
+/// first line's number is given, and a newline.
+fn scan(
+    pattern: &Regex,
+    block: &[u8],
+    limit: u64,
+    output: Option<(&[u8], Option<u64>)>,
+) -> (Vec<u8>, u64) {
     let mut out = Vec::new();
-    for line in block.split_inclusive(|&b| b == b'\n') {
+    let mut found = 0;
+    for (offset, line) in (0..).zip(block.split_inclusive(|&b| b == b'\n')) {
+        if found == limit {
+            break;
+        }
         let text = line.strip_suffix(b"\n").unwrap_or(line);
-        if pattern.is_match(text) {
+        if !pattern.is_match(text) {
+            continue;
+        }
+        found += 1;
+        if let Some((prefix, first)) = output {
             out.extend_from_slice(prefix);
+            if let Some(first) = first {
+                out.extend_from_slice(format!("{}:", first + offset).as_bytes());
+            }
             out.extend_from_slice(text);
             out.push(b'\n');
         }
     }
-    out
+    (out, found)
 }
 
-/// The matches in one input, one line-aligned chunk per block, which is empty
-/// when the block has none. An `Err` is a message about this input; the run
-/// goes on.
+fn newlines(block: &[u8]) -> u64 {
+    block.iter().filter(|&&b| b == b'\n').count() as u64
+}
+
+/// Output of an input, ending on a line boundary. It can be empty.
+struct Chunk {
+    bytes: Vec<u8>,
+    /// A line matched in the making of this chunk.
+    matched: bool,
+}
+
+/// The output for one input: one chunk per block, then the count or name if
+/// that was asked for. An `Err` is a message about this input; the run goes on.
 struct Matches {
     input: Input,
     opened: bool,
     blocks: Option<Blocks>,
     pattern: Regex,
+    options: Options,
     prefix: Vec<u8>,
+    /// Number of the next line.
+    line: u64,
+    found: u64,
+    finished: bool,
     stop: Arc<AtomicBool>,
 }
 
@@ -99,29 +171,72 @@ impl Matches {
     fn error(&self, error: &io::Error) -> String {
         format!("{}: {error}", String::from_utf8_lossy(&self.input.label()))
     }
+
+    fn summary(&self) -> Option<Chunk> {
+        let bytes = match self.options.output {
+            Output::Count => [&self.prefix[..], format!("{}\n", self.found).as_bytes()].concat(),
+            Output::Names if self.found > 0 => [&self.input.label()[..], b"\n"].concat(),
+            _ => return None,
+        };
+        Some(Chunk {
+            bytes,
+            matched: self.found > 0,
+        })
+    }
 }
 
 impl Iterator for Matches {
-    type Item = Result<Vec<u8>, String>;
+    type Item = Result<Chunk, String>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        let limit = self.options.limit();
+        // Like `grep`, `-m0` does not even open the input.
+        if self.finished || limit == 0 || self.stop.load(Ordering::Relaxed) {
+            return None;
+        }
         if !self.opened {
             self.opened = true;
-            if self.stop.load(Ordering::Relaxed) {
-                return None;
-            }
             match self.input.open() {
                 Ok(reader) => {
                     let live = matches!(self.input, Input::Stdin);
                     self.blocks = Some(Blocks::new(reader, live, Arc::clone(&self.stop)));
                 }
-                Err(error) => return Some(Err(self.error(&error))),
+                Err(error) => {
+                    self.finished = true;
+                    return Some(Err(self.error(&error)));
+                }
             }
         }
-        Some(match self.blocks.as_mut()?.next()? {
-            Ok(block) => Ok(grep(&self.pattern, &self.prefix, &block)),
-            Err(error) => Err(self.error(&error)),
-        })
+        if self.found < limit {
+            match self.blocks.as_mut()?.next() {
+                Some(Ok(block)) => {
+                    let number = self.options.line_numbers.then_some(self.line);
+                    let lines = (self.options.output == Output::Lines)
+                        .then_some((&self.prefix[..], number));
+                    let (bytes, found) = scan(&self.pattern, &block, limit - self.found, lines);
+                    self.found += found;
+                    if number.is_some() {
+                        self.line += newlines(&block);
+                    }
+                    return Some(Ok(Chunk {
+                        bytes,
+                        matched: found > 0,
+                    }));
+                }
+                Some(Err(error)) => {
+                    self.line += 1; // a skipped line still has a number
+                    return Some(Err(self.error(&error)));
+                }
+                None => {}
+            }
+        }
+        self.finished = true;
+        self.blocks = None;
+        // A stopped search has no total to report.
+        if self.stop.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.summary().map(Ok)
     }
 }
 
@@ -129,6 +244,7 @@ impl Iterator for Matches {
 struct Done {
     index: usize,
     buffer: Buffer,
+    matched: bool,
     problems: Vec<String>,
     fatal: Option<io::Error>,
 }
@@ -140,9 +256,12 @@ impl Search {
         let mut report = Report {
             run: Arc::clone(&run),
             failed: false,
+            matched: false,
             exit_on_stop: inputs.iter().any(|i| matches!(i, Input::Stdin)),
         };
-        if let [Input::Stdin] = inputs[..] {
+        // Lanes that share stdin read ahead of each other, so a search that must
+        // stop at a match reads it in one lane, like a file.
+        if matches!(inputs[..], [Input::Stdin]) && !self.options.stops_early() {
             self.stdin(unordered, &mut report);
         } else {
             self.files(inputs, unordered, &run, &mut report);
@@ -156,23 +275,48 @@ impl Search {
             Ok(reader) => reader,
             Err(error) => return report.problem(&format!("(standard input): {error}")),
         };
-        let blocks = stream(Blocks::new(reader, true, Arc::clone(&report.run.stop)));
+        let Options {
+            output,
+            line_numbers,
+            ..
+        } = self.options;
+        // Lanes get blocks out of turn, so each is numbered before it is sent.
+        let mut next = 1;
+        let blocks = Blocks::new(reader, true, Arc::clone(&report.run.stop)).map(move |block| {
+            let first = next;
+            if line_numbers {
+                next += block.as_ref().map_or(1, |b| newlines(b));
+            }
+            (first, block)
+        });
         let pattern = self.pattern;
-        let search = move |block: io::Result<Vec<u8>>| block.map(|b| grep(&pattern, b"", &b));
-        let found = if unordered {
-            blocks.pipe_n(self.lanes, search)
-        } else {
-            blocks.pipe_ordered_n(self.lanes, search)
+        let search = move |(first, block): (u64, io::Result<Vec<u8>>)| {
+            let lines =
+                (output == Output::Lines).then_some((&b""[..], line_numbers.then_some(first)));
+            block.map(|b| scan(&pattern, &b, u64::MAX, lines))
         };
-        found.for_each(|chunk| match chunk {
+        let found = if unordered {
+            stream(blocks).pipe_n(self.lanes, search)
+        } else {
+            stream(blocks).pipe_ordered_n(self.lanes, search)
+        };
+        let mut total = 0;
+        found.for_each(|result| match result {
             _ if report.stopped() => {}
-            Ok(chunk) => {
-                if let Err(error) = write(&chunk) {
+            Ok((bytes, found)) => {
+                total += found;
+                report.matched |= found > 0;
+                if let Err(error) = write(&bytes) {
                     report.abort(&error);
                 }
             }
             Err(error) => report.problem(&format!("(standard input): {error}")),
         });
+        if output == Output::Count && !report.stopped() {
+            if let Err(error) = write(format!("{total}\n").as_bytes()) {
+                report.abort(&error);
+            }
+        }
     }
 
     fn files(self, inputs: Vec<Input>, unordered: bool, run: &Arc<Run>, report: &mut Report) {
@@ -180,6 +324,7 @@ impl Search {
             pattern,
             lanes,
             budget,
+            options,
         } = self;
         let named = inputs.len() > 1;
         // Only the first `-` reads stdin: lanes must not share it.
@@ -192,7 +337,7 @@ impl Search {
         let stop = Arc::clone(&run.stop);
         let open = move |input: Input| {
             let mut prefix = Vec::new();
-            if named {
+            if named && !options.no_names {
                 prefix = input.label();
                 prefix.push(b':');
             }
@@ -200,21 +345,33 @@ impl Search {
                 input,
                 opened: false,
                 blocks: None,
+                options,
+                line: 1,
+                found: 0,
+                finished: false,
                 // A clone per input, so lanes do not contend for one.
                 pattern: pattern.clone(),
                 prefix,
                 stop: Arc::clone(&stop),
             }
         };
-        if unordered {
+        // `-q` prints nothing, so any order will do and the first match ends it.
+        if unordered || options.output == Output::Quiet {
             stream(inputs)
                 .flat_pipe_n(lanes, move |input| {
-                    open(input).filter(|item| !matches!(item, Ok(chunk) if chunk.is_empty()))
+                    open(input)
+                        .filter(|item| !matches!(item, Ok(c) if c.bytes.is_empty() && !c.matched))
                 })
                 .for_each(|item| match item {
                     _ if report.stopped() => {}
                     Ok(chunk) => {
-                        if let Err(error) = write(&chunk) {
+                        report.matched |= chunk.matched;
+                        // A match is success even after an error. Nothing is
+                        // left to write, and a lane may be blocked in a read.
+                        if chunk.matched && options.output == Output::Quiet {
+                            std::process::exit(0);
+                        }
+                        if let Err(error) = write(&chunk.bytes) {
                             report.abort(&error);
                         }
                     }
@@ -243,12 +400,16 @@ fn ordered(
             let mut done = Done {
                 index,
                 buffer: Buffer::new(Arc::clone(&budget)),
+                matched: false,
                 problems: Vec::new(),
                 fatal: None,
             };
             for item in open(input) {
                 let chunk = match item {
-                    Ok(chunk) => chunk,
+                    Ok(chunk) => {
+                        done.matched |= chunk.matched;
+                        chunk.bytes
+                    }
                     Err(problem) => {
                         done.problems.push(problem);
                         continue;
@@ -280,6 +441,7 @@ fn ordered(
             if report.run.turn.load(Ordering::Relaxed) != done.index {
                 return;
             }
+            report.matched |= done.matched;
             let written = match done.fatal.take() {
                 Some(error) => Err(error),
                 None => done

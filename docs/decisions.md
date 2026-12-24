@@ -121,3 +121,9 @@ The earlier `unordered` mismatches no longer block `--unordered`. The two saved 
 **Correction to the 2026-12-23 entry on ordered mode.** Lanes cannot finish about 64 files ahead. In pipelane 0.5.0 a lane that returns a result out of turn waits for its turn, so only `-j` minus 1 later files finish while the first is being searched (checked with `-j 4`: files 1 to 3 finished, and no other until file 0 did). The 64-batch lead applies only to batches with no output. The shared memory budget still holds. It also means a big first file leaves the other lanes idle after one file each, which fits the small gain on the "skew, big first" set. Not changed here.
 
 **Open for Phase 5:** zero padding after a gzip stream is reported as an error.
+
+## 2026-12-24: `pl-grep` options and exit statuses
+
+- Where `grep` and the `zgrep` script differ, `pl-grep` follows `grep`: `-q` with a match exits 0 after an error, a file that cannot be opened gets no `-c` count, `-l` names stdin `(standard input)`, and `-ql` prints nothing.
+- `-q` searches in any order, so it can exit at the first match found.
+- With `-m`, `-l` or `-q`, stdin is read by one lane, so it is not read past the answer.

@@ -215,7 +215,7 @@ fn usage_errors_exit_2_with_nothing_on_stdout() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     for args in [
         &[][..],
-        &["-i", "x"],
+        &["-z", "x"],
         &["("],
         &["-j", "0", "x"],
         &["--spill-dir"],

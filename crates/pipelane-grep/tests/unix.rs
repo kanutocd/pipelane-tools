@@ -69,6 +69,66 @@ fn matches_zgrep_in_both_modes() -> io::Result<()> {
     Ok(())
 }
 
+/// Every v1 option and the exit status, on syntax both tools share.
+#[test]
+fn options_match_zgrep() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    write(dir.path(), "a.gz", &log("a", 30_000))?;
+    write(
+        dir.path(),
+        "b",
+        b"HIT one\nx.y\nxzy\nhit two\nno newline hit",
+    )?;
+    write(dir.path(), "none", b"nothing\n")?;
+    write(dir.path(), "empty", b"")?;
+    let files = ["a.gz", "b", "none", "empty"];
+    let options = [
+        "", "-i", "-F", "-n", "-c", "-l", "-q", "-h", "-m1", "-m3", "-m0", "-in", "-hn", "-hc",
+        "-ic", "-lc", "-cl", "-nc", "-ln", "-qc", "-ql", "-inm2", "-cm5", "-cm0", "-lm1", "-lm0",
+        "-Fin", "-hl",
+    ];
+    for option in options {
+        for pattern in ["hit", "x.y", "absent"] {
+            for names in [&files[..], &files[1..2], &files[2..3]] {
+                let mut args: Vec<&str> = Vec::new();
+                if !option.is_empty() {
+                    args.push(option);
+                }
+                args.push(pattern);
+                args.extend(names);
+                // zgrep takes -F in place of -E, not with it.
+                let flavour: &[&str] = if option.contains('F') { &[] } else { &["-E"] };
+                let mut want = Command::new("zgrep")
+                    .current_dir(dir.path())
+                    .env("LC_ALL", "C")
+                    .args(flavour)
+                    .args(&args)
+                    .output()?;
+                // The zgrep script prints names under -ql; grep prints nothing.
+                if option.contains('q') {
+                    want.stdout.clear();
+                }
+                for unordered in [false, true] {
+                    let mode: &[&str] = if unordered {
+                        &["--unordered", "-j4"]
+                    } else {
+                        &["-j4"]
+                    };
+                    let got = pl_grep(dir.path(), &[mode, &args].concat())?;
+                    let same = if unordered {
+                        sorted_lines(&got.stdout) == sorted_lines(&want.stdout)
+                    } else {
+                        got.stdout == want.stdout
+                    };
+                    assert_eq!(got.status.code(), want.status.code(), "{mode:?} {args:?}");
+                    assert!(same, "{mode:?} {args:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn wait(child: &mut Child) -> io::Result<ExitStatus> {
     let start = Instant::now();
     loop {

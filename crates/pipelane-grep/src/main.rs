@@ -22,7 +22,15 @@ fn run() -> Result<u8, String> {
             return print(concat!("pl-grep ", env!("CARGO_PKG_VERSION"), "\n"))
         }
     };
-    let pattern = regex::bytes::Regex::new(&args.pattern).map_err(|e| e.to_string())?;
+    let source = if args.fixed {
+        regex::escape(&args.pattern)
+    } else {
+        args.pattern
+    };
+    let pattern = regex::bytes::RegexBuilder::new(&source)
+        .case_insensitive(args.ignore_case)
+        .build()
+        .map_err(|e| e.to_string())?;
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }
@@ -33,6 +41,7 @@ fn run() -> Result<u8, String> {
     let spill_dir = args.spill_dir.unwrap_or_else(std::env::temp_dir);
     let search = search::Search {
         pattern,
+        options: args.options,
         lanes,
         budget: Arc::new(spill::Budget::new(args.buffer_mem, spill_dir)),
     };
