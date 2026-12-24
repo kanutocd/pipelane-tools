@@ -98,14 +98,22 @@ fn options_match_zgrep() -> io::Result<()> {
                 args.extend(names);
                 // zgrep takes -F in place of -E, not with it.
                 let flavour: &[&str] = if option.contains('F') { &[] } else { &["-E"] };
+                // Under -lc GNU grep prints only names; BSD grep prints counts
+                // too. Asking the reference for -l alone gives GNU's answer.
+                let mut reference = args.clone();
+                if option.contains('l') && option.contains('c') {
+                    reference[0] = "-l";
+                }
                 let mut want = Command::new("zgrep")
                     .current_dir(dir.path())
                     .env("LC_ALL", "C")
                     .args(flavour)
-                    .args(&args)
+                    .args(&reference)
                     .output()?;
                 // The zgrep script prints names under -ql; grep prints nothing.
-                if option.contains('q') {
+                // BSD grep, which is zgrep on macOS, prints every line under
+                // -m0; GNU grep prints nothing. pl-grep follows GNU grep.
+                if option.contains('q') || option.contains("m0") {
                     want.stdout.clear();
                 }
                 for unordered in [false, true] {

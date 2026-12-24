@@ -127,3 +127,9 @@ The earlier `unordered` mismatches no longer block `--unordered`. The two saved 
 - Where `grep` and the `zgrep` script differ, `pl-grep` follows `grep`: `-q` with a match exits 0 after an error, a file that cannot be opened gets no `-c` count, `-l` names stdin `(standard input)`, and `-ql` prints nothing.
 - `-q` searches in any order, so it can exit at the first match found.
 - With `-m`, `-l` or `-q`, stdin is read by one lane, so it is not read past the answer.
+
+## 2026-12-24: `-m0` and `-lc` follow GNU `grep`
+
+BSD `grep` on macOS prints every line under `-m0`, `-cm0` and `-lm0`, and exits 1. `pl-grep` prints nothing and exits 1, as GNU `grep` does. The `zgrep` comparison test expects no output for these options instead of the local tool's.
+
+Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only the name, so the test asks the local tool for `-l` alone.
