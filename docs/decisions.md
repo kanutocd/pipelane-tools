@@ -10,6 +10,99 @@ Newest last. Add an entry for any change to `plan.md`.
 - `pl-stat` takes one expression: aggregates, then an optional `by`.
 - MSRV 1.85. Crates stay `publish = false` until Phase 5.
 
-## Open, settled by Phase 0
+## 2026-12-23: ordered mode buffers each file and spills (provisional)
 
-- How ordered mode stays parallel: per-file buffering with spill to disk, or a pipelane change.
+Ordered mode returns each file's output from `pipe_ordered_n` as one buffer, not as chunks through `flat_pipe_ordered_n`.
+
+- All buffers share one memory budget; past it, a buffer spills to an unlinked temporary file. A per-file limit would not bound memory, because lanes can finish about 64 files ahead of the one being written.
+- `--unordered` stays on `flat_pipe_n`.
+- pipelane is not changed.
+
+Measured with `python3 spikes/phase0/run.py --size-mb 256 --runs 3 -j 4 --mem-mb 64` on a **1-CPU** Linux sandbox. 16 files, every output checked against `gzip -dc | grep -F`. Heavy output, where the strategies differ:
+
+| Set             | Strategy  | First output s | Total s | Peak RSS MiB | Spill MiB | Overlap MiB |
+|-----------------|-----------|----------------|---------|--------------|-----------|-------------|
+| even            | stream    | 0.005          | 0.86    | 11           | 0         | 0.7         |
+| even            | buffer    | 0.212          | 0.93    | 68           | 29        | 45.4        |
+| even            | unordered | 0.015          | 0.86    | 16           | 0         | 44.3        |
+| skew, big first | stream    | 0.006          | 0.83    | 11           | 0         | 0.7         |
+| skew, big first | buffer    | 0.507          | 0.96    | 69           | 130       | 25.6        |
+| skew, big first | unordered | 0.017          | 0.90    | 17           | 0         | 128.0       |
+| skew, big last  | stream    | 0.005          | 0.85    | 10           | 0         | 0.7         |
+| skew, big last  | buffer    | 0.115          | 0.96    | 87           | 64        | 24.1        |
+| skew, big last  | unordered | 0.017          | 0.86    | 13           | 0         | 23.4        |
+
+"Overlap" is output that later files produced before the first file finished.
+
+- One CPU cannot show a parallel speedup, so these totals do not compare speed. The choice rests on overlap: streaming left the later lanes almost idle, as the pipelane source predicts.
+- Light output (about 1% of lines) did not separate the strategies at this size.
+
+Costs accepted:
+
+- Nothing prints until the first file is done.
+- Spill can approach the whole output, so disk use is not bounded. The temporary directory may be RAM-backed (`tmpfs`).
+- A closed pipe is noticed only when writing, so the real tool needs a stop flag checked inside each file.
+
+**Confirm on a multi-core machine** with the default run. Keep this decision if `buffer` is clearly faster than `stream` on heavy output (say 1.5 times or more with 4 lanes). Otherwise use `flat_pipe_ordered_n`, which is simpler and needs no disk.
+
+Not measured: letting the lane whose turn it is write directly while the others buffer. It could remove the first-output delay; try it if that delay matters.
+
+## 2026-12-24: ordered mode confirmed on 4 CPUs; unordered mismatch open
+
+`python3 spikes/phase0/run.py` with its defaults (Linux x86_64, 4 CPUs, `-j 4`, 1024 MiB per set, median of 5). Total seconds:
+
+| Set             | Output | stream | buffer | unordered | stream -j1 |
+|-----------------|--------|--------|--------|-----------|------------|
+| even            | light  | 3.08   | 1.24   | 1.29      | 3.43       |
+| even            | heavy  | 4.41   | 1.98   | 1.36      | 4.08       |
+| skew, big first | light  | 3.08   | 2.17   | 1.93      | 3.44       |
+
+- The 2026-12-23 choice stands: `buffer` was 2.2 times as fast as `stream` on even, heavy output (2.5 times on light). Streaming with 4 lanes was no faster than one lane on heavy output.
+- Light output does separate the strategies at this size.
+- Costs measured: first output at 1.73 s with a 512 MiB first file (streaming: 0.026 s); 340 MiB spilled and 71 MiB peak memory on even, heavy.
+
+**Open:** the run then stopped because `unordered` output differed from `gzip -dc | grep -F` on skew, big first (presumably heavy output). Not reproduced on 1 CPU, and reading the spike and pipelane's unordered stage showed no cause. Heavy rows for that set and all of skew, big last are missing. Do not build `--unordered` until this is explained. `run.py` now keeps the wrong output in `target/work/failed/` and carries on; `--verify-only N` repeats the check without timing.
+
+## 2026-12-24: phase 0 result, with all sets measured
+
+Second full run with the same machine and defaults. It supplies the rows missing from the entry above. Total seconds (first output seconds):
+
+| Set             | Output | stream       | buffer       | unordered    | Buffer spill MiB |
+|-----------------|--------|--------------|--------------|--------------|------------------|
+| even            | light  | 2.99 (0.021) | 1.20 (0.238) | 1.06 (0.022) | 0                |
+| even            | heavy  | 4.26 (0.004) | 2.06 (0.323) | 1.47 (0.004) | 336              |
+| skew, big first | light  | 2.86 (0.023) | 2.24 (1.735) | 1.78 (0.022) | 0                |
+| skew, big first | heavy  | 4.07 (0.003) | 3.48 (2.322) | 2.16 (0.004) | 960              |
+| skew, big last  | light  | 3.05 (0.027) | 2.32 (0.124) | 2.33 (0.021) | 0                |
+| skew, big last  | heavy  | 4.28 (0.003) | 3.25 (0.162) | 2.77 (0.003) | 501              |
+
+**Decision: ordered mode buffers and spills.** It had the lower total time than `stream` in all six cases. Peak memory stayed at 72 MiB or less.
+
+- On heavy output it was 2.1 times as fast as `stream` on the even set, but only 1.2 (big first) and 1.3 (big last) times on the skewed sets. The 1.5 bar set on 2026-12-23 is met on the even set only.
+- The worst case is a big first file with heavy output: 2.3 s before any output and 960 MiB spilled out of 1024 MiB.
+- Next to try, before `pl-grep` depends on this: the lane whose turn it is writes directly while the others buffer. It is expected to remove most of that delay and spill, but it is not measured.
+
+**Unordered mismatch:** still unexplained. `--verify-only 20` passed all 60 checks, and a second full run followed. This no longer blocks `--unordered`, but its tests must compare output with `grep` over repeated runs.
+
+## 2026-12-24: `direct` variant added to the spike, not yet adopted
+
+`direct` is `buffer`, except that the file next in line writes straight to stdout. On the 1-CPU sandbox, 1024 MiB per set, `-j 4`, 64 MiB budget, median of 3, heavy output:
+
+| Set             | Strategy | First output s | Total s | Peak RSS MiB | Spill MiB |
+|-----------------|----------|----------------|---------|--------------|-----------|
+| skew, big first | buffer   | 2.96           | 5.36    | 76           | 748       |
+| skew, big first | direct   | 0.01           | 4.66    | 93           | 101       |
+| even            | buffer   | 1.31           | 6.08    | 79           | 236       |
+| even            | direct   | 0.01           | 5.66    | 115          | 120       |
+
+Totals on one CPU say nothing about parallel speedup.
+
+Adopt `direct` if the 4-CPU run shows, on heavy output, first output under 0.1 s on every set and total time no more than 5% above `buffer`. Its peak memory was higher than `buffer` here; the cause is not known.
+
+## 2026-12-24: ordered mode uses `direct`
+
+Each file buffers and spills, and the file next in line writes straight to stdout. On 4 CPUs with heavy output, `direct` had first output under 0.1 s on every set and lower total time than `buffer`.
+
+The 64 MiB budget limits buffered output, not process memory (105 MiB peak measured).
+
+The earlier `unordered` mismatches no longer block `--unordered`. The two saved failures were single-bit flips in the `grep` reference files, on a machine with a known memory defect.
