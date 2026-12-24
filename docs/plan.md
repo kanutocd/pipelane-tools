@@ -18,13 +18,13 @@ pl-grep --unordered timeout app.log* | head
 
 The work must split into independent pieces that are worth running in parallel.
 
-| Source | Fit |
-|---|---|
-| Logs, JSON Lines, database dumps, source trees | Good, especially across many files |
-| stdin from another program | Works, with lanes processing batches of lines |
-| Slow I/O, such as URLs or object storage | Good in principle; needs a new source, not in v1 |
-| One huge gzip file | Weak: decompression stays on one core |
-| Very small work per item | Weak: handoffs can cost more than the work |
+| Source                                         | Fit                                              |
+|------------------------------------------------|--------------------------------------------------|
+| Logs, JSON Lines, database dumps, source trees | Good, especially across many files               |
+| stdin from another program                     | Works, with lanes processing batches of lines    |
+| Slow I/O, such as URLs or object storage       | Good in principle; needs a new source, not in v1 |
+| One huge gzip file                             | Weak: decompression stays on one core            |
+| Very small work per item                       | Weak: handoffs can cost more than the work       |
 
 v1 reads lines. CSV is not supported as records, because a quoted field can span lines.
 
@@ -42,11 +42,11 @@ The binaries depend on `pipelane = "0.5"`. The MSRV is 1.85. The four `pipelane-
 
 ## The tools
 
-| Binary | Job | v1 options |
-|---|---|---|
-| `pl-cat` | Decompress many files in parallel and emit their lines | `-n` |
-| `pl-grep` | Search plain and gzip files | `-i`, `-F`, `-n`, `-c`, `-l`, `-m NUM`, `-q`, `-h` |
-| `pl-stat` | Summarize lines or JSON Lines | `count`, `sum`, `avg`, `min`, `max`, percentiles, `by FIELD` |
+| Binary    | Job                                                    | v1 options                                                   |
+|-----------|--------------------------------------------------------|--------------------------------------------------------------|
+| `pl-cat`  | Decompress many files in parallel and emit their lines | `-n`                                                         |
+| `pl-grep` | Search plain and gzip files                            | `-i`, `-F`, `-n`, `-c`, `-l`, `-m NUM`, `-q`, `-h`           |
+| `pl-stat` | Summarize lines or JSON Lines                          | `count`, `sum`, `avg`, `min`, `max`, percentiles, `by FIELD` |
 
 Shared by all three: `--unordered`, `--rotated`, `-j NUM`.
 
@@ -56,10 +56,10 @@ A new binary needs a reason to exist: parallel work that coreutils and common to
 
 Every tool offers both. Ordered is the default.
 
-| Mode | Output | Stages | Trade-off |
-|---|---|---|---|
-| Ordered | Same bytes every run, files in the order given | `*_ordered_n` | Buffering, or lanes wait |
-| `--unordered` | Lines arrive as they are ready | `pipe_n`, `flat_pipe_n` | Files interleave |
+| Mode          | Output                                         | Stages                  | Trade-off                |
+|---------------|------------------------------------------------|-------------------------|--------------------------|
+| Ordered       | Same bytes every run, files in the order given | `*_ordered_n`           | Buffering, or lanes wait |
+| `--unordered` | Lines arrive as they are ready                 | `pipe_n`, `flat_pipe_n` | Files interleave         |
 
 - Chunks always end on a line boundary, so interleaving never splits a line.
 - `pl-grep --unordered` prefixes file names whenever it searches several files.
@@ -91,14 +91,14 @@ Extract it from real code. Add an API only when a second binary needs it.
 
 ## Unix behavior
 
-| Topic | Rule |
-|---|---|
-| Exit status | 0 success, 2 error. `pl-grep` also returns 1 for no match, and 0 for `-q` with a match even after an error |
-| Broken pipe | Stop quietly |
-| Matching | `regex::bytes`. Its syntax differs from `grep`; document it |
-| Live stdin | Use a batch size of 1 and flush, so lines are not held back |
-| Quiet stdin | pipelane cannot cancel a source blocked in a read. After an early stop, flush and exit the process |
-| Non-JSON line in `pl-stat` | Skip it and report the number skipped |
+| Topic                      | Rule                                                                                                       |
+|----------------------------|------------------------------------------------------------------------------------------------------------|
+| Exit status                | 0 success, 2 error. `pl-grep` also returns 1 for no match, and 0 for `-q` with a match even after an error |
+| Broken pipe                | Stop quietly                                                                                               |
+| Matching                   | `regex::bytes`. Its syntax differs from `grep`; document it                                                |
+| Live stdin                 | Use a batch size of 1 and flush, so lines are not held back                                                |
+| Quiet stdin                | pipelane cannot cancel a source blocked in a read. After an early stop, flush and exit the process         |
+| Non-JSON line in `pl-stat` | Skip it and report the number skipped                                                                      |
 
 ## pl-stat notes
 
@@ -126,7 +126,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 
 ## Status
 
-- [ ] Phase 0: spike
+- [X] Phase 0: spike
 - [ ] Phase 1: `pl-grep` core
 - [ ] Phase 2: `pl-grep` options
 - [ ] Phase 3: `pl-cat`
@@ -135,14 +135,14 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 
 ## Phases
 
-| Phase | Delivers | Done when |
-|---|---|---|
-| 0. Spike | Ordered and unordered reading of `.gz` files | Time and memory for even and skewed sets; ordered design chosen |
-| 1. `pl-grep` core | Search, rotation sort, both modes | Ordered output matches `zgrep -E` over files in the same order; unordered has the same lines |
-| 2. `pl-grep` options | v1 options and exit statuses | Comparison tests on syntax both tools share |
-| 3. `pl-cat` | Second binary; extract `pipelane-tools-core` | Ordered output matches `zcat -f` over files in the same order |
-| 4. `pl-stat` | Aggregation from files and stdin | Results match a serial pass; percentiles within bound |
-| 5. Release | Hardening, docs, benchmarks, CI | Library published first, then the binaries |
+| Phase                | Delivers                                     | Done when                                                                                    |
+|----------------------|----------------------------------------------|----------------------------------------------------------------------------------------------|
+| 0. Spike             | Ordered and unordered reading of `.gz` files | Time and memory for even and skewed sets; ordered design chosen                              |
+| 1. `pl-grep` core    | Search, rotation sort, both modes            | Ordered output matches `zgrep -E` over files in the same order; unordered has the same lines |
+| 2. `pl-grep` options | v1 options and exit statuses                 | Comparison tests on syntax both tools share                                                  |
+| 3. `pl-cat`          | Second binary; extract `pipelane-tools-core` | Ordered output matches `zcat -f` over files in the same order                                |
+| 4. `pl-stat`         | Aggregation from files and stdin             | Results match a serial pass; percentiles within bound                                        |
+| 5. Release           | Hardening, docs, benchmarks, CI              | Library published first, then the binaries                                                   |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
