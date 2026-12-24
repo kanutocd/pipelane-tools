@@ -140,3 +140,30 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - `-n` numbers the output as `cat -n` would, across files.
 - A line over 64 MiB is copied in pieces. With `--unordered` and several files it is skipped and reported, because pieces would mix with other files' lines.
 - The BSD `gzip -cdf` on macOS drops files of 1 to 3 bytes. `pl-cat` prints them, and the comparison test leaves them out.
+
+## 2026-12-24: `pl-stat` design (proposed, not yet accepted)
+
+### Percentiles: a log-bucket sketch, written in `pipelane-stat`
+
+- DDSketch's method: a value `v > 0` is counted in bucket `ceil(ln v / ln g)`, where `g = (1 + a) / (1 - a)`. Negative values use a second set of buckets, and zero has its own count.
+- **Promise:** `pNN` is within 1% (`a = 0.01`) of the exact nearest-rank value, the value at position `ceil(NN / 100 * count)` of the sorted values. `NN` is a whole number from 1 to 99.
+- Merging adds bucket counts, so percentiles do not depend on how lines were split between lanes.
+- Written here because it is small and the bound, negative values included, is ours to test. `sketches-ddsketch` is the alternative. t-digest has no fixed error bound and its result depends on merge order.
+
+### Groups: at most 10,000 by default
+
+- `--max-groups N` changes the limit. Passing it is an error: a message, exit 2, and no table.
+- No "other" row and no partial table: which groups made it in would depend on lane timing.
+- Estimate, not measured: one percentile field takes a few KiB per group, so tens of MiB per lane at the limit. Each lane holds its own map until the merge.
+
+### JSON: `serde_json`
+
+- A direct dependency of `pipelane-stat` only. 1.0.157 (2026-12-07) builds on Rust 1.85, and it and the crates it locks were published at least 14 days ago.
+- Each line is parsed to `serde_json::Value`. Parse only the needed fields if the benchmarks show parsing dominates.
+
+### Results
+
+- `count`, `min`, `max` and percentiles are identical to a serial pass. `sum` and `avg` use compensated summation and are tested to a relative difference of 1e-12, because floating-point addition depends on order.
+- Numbers are read as 64-bit floats, so integers above 2^53 lose precision.
+- Rows are sorted by group key, in both modes.
+- A `by` value may be a string, number, boolean or null. A line is skipped whole, for every aggregate, if it is not JSON, lacks a needed field, or has the wrong type in one. The number skipped goes to stderr and the exit status stays 0.
