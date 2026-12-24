@@ -2,7 +2,7 @@
 
 Unix-style tools for text streams and many files, built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** `pl-grep` and `pl-cat` have their v1 options. `pl-stat` is not implemented yet.
+**Status:** all three tools have their v1 features. Hardening and benchmarks are still to come.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
@@ -36,5 +36,19 @@ pl-grep -ic error app.log*                     # matches per file, ignoring case
 - A line longer than 64 MiB is skipped and reported.
 - `-q` with a match exits 0 even if another file failed, as `grep` does.
 - `-l` names standard input `(standard input)`, as `grep` does.
+
+## pl-stat
+
+```sh
+pl-stat count access.jsonl
+pl-stat 'count, avg(ms), p95(ms) by path' access.jsonl
+pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
+```
+
+- `count` alone counts any lines. Fields need JSON Lines, and `a.b` reads nested objects.
+- A line that is not JSON, or lacks a field or has the wrong type in one, is left out of every aggregate. The number left out goes to stderr.
+- `pNN` is within 1% of the nearest-rank value.
+- Rows are sorted by group: null, booleans, numbers, then strings. In the table, a null and the string `null` look the same; `--json` tells them apart.
+- More than 10,000 groups is an error unless `--max-groups` raises the limit.
 
 See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).

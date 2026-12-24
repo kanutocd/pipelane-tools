@@ -167,3 +167,12 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - Numbers are read as 64-bit floats, so integers above 2^53 lose precision.
 - Rows are sorted by group key, in both modes.
 - A `by` value may be a string, number, boolean or null. A line is skipped whole, for every aggregate, if it is not JSON, lacks a needed field, or has the wrong type in one. The number skipped goes to stderr and the exit status stays 0.
+
+## 2026-12-25: `pl-stat` choices made while building it
+
+- Group columns come first, then the aggregates as written. A name listed twice is an error.
+- An aggregate with no values is `null` in both formats, except `count` and `sum`, which are 0. In the table a null group key also prints `null`.
+- Tabs, newlines, carriage returns and backslashes in a key are escaped in the table.
+- A percentile is clamped to the smallest and largest value seen, which can only bring it closer.
+- Sums use Neumaier's method. Ordered mode merges in input order, so it repeats for files; from live stdin the blocks can split differently, and the last digit of a sum could differ.
+- Passing `--max-groups` exits the process at once, since stdin may be blocked in a read.
