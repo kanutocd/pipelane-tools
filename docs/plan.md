@@ -129,7 +129,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 0: spike
 - [X] Phase 1: `pl-grep` core
 - [X] Phase 2: `pl-grep` options
-- [ ] Phase 3: `pl-cat`
+- [X] Phase 3: `pl-cat`
 - [ ] Phase 4: `pl-stat`
 - [ ] Phase 5: release
 
