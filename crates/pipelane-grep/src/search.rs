@@ -1,9 +1,9 @@
 //! The pipelines. Ordered mode buffers each input and lets the one that is next
 //! in line write directly; unordered mode writes chunks as they are ready.
 
-use crate::input::{Blocks, Input};
-use crate::spill::{Budget, Buffer};
 use pipelane::{stream, Pipelane};
+use pipelane_tools_core::input::{Blocks, Input};
+use pipelane_tools_core::spill::{Budget, Buffer};
 use regex::bytes::Regex;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

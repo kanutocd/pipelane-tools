@@ -12,9 +12,12 @@ const CHUNK: usize = 64 * 1024;
 /// A longer line is skipped and reported: splitting it would change matches.
 const MAX_LINE: usize = 64 * 1024 * 1024;
 
+/// Where lines are read from.
 #[derive(Debug)]
 pub enum Input {
+    /// Standard input.
     Stdin,
+    /// A file, by path.
     File(PathBuf),
 }
 
@@ -73,6 +76,8 @@ pub struct Blocks {
 }
 
 impl Blocks {
+    /// Reads blocks from `reader` until it ends or `stop` is set. With `live`,
+    /// lines are handed out as they arrive.
     pub fn new(reader: Box<dyn Read + Send>, live: bool, stop: Arc<AtomicBool>) -> Self {
         Self {
             reader: Some(reader),

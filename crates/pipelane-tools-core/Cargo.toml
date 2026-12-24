@@ -9,6 +9,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+flate2.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

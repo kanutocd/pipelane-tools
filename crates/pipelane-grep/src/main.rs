@@ -1,12 +1,9 @@
 //! `pl-grep`: search plain and gzip files. See `docs/plan.md`.
 
 mod args;
-mod input;
-mod rotation;
 mod search;
-mod spill;
 
-use pipelane_tools_core::EXIT_ERROR;
+use pipelane_tools_core::{rotation, spill, EXIT_ERROR};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::Arc;

@@ -58,6 +58,7 @@ pub struct Buffer {
 }
 
 impl Buffer {
+    /// An empty buffer that draws on `budget`.
     pub fn new(budget: Arc<Budget>) -> Self {
         Self {
             budget,
@@ -67,6 +68,7 @@ impl Buffer {
         }
     }
 
+    /// Appends a chunk, in memory if the budget allows.
     pub fn push(&mut self, mut chunk: Vec<u8>) -> io::Result<()> {
         chunk.shrink_to_fit();
         let bytes = chunk.len() as u64;

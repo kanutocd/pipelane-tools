@@ -1,7 +1,7 @@
 //! Command line parsing.
 
-use crate::input::Input;
 use crate::search::{Options, Output};
+use pipelane_tools_core::input::Input;
 use std::ffi::OsString;
 use std::path::PathBuf;
 

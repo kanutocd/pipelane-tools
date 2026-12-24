@@ -2,5 +2,9 @@
 //!
 //! Code moves here when a second binary needs it. See `docs/plan.md`.
 
+pub mod input;
+pub mod rotation;
+pub mod spill;
+
 /// Exit status for usage and runtime errors.
 pub const EXIT_ERROR: u8 = 2;
