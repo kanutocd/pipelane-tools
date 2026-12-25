@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `pl-grep` searches whole blocks instead of one line at a time, which is faster.
 - Prebuilt binaries for Linux, macOS and Windows, a Homebrew formula and a Scoop manifest.
 
 ## 0.1.0 - 2026-12-25

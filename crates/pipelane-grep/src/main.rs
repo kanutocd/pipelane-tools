@@ -1,6 +1,7 @@
 //! `pl-grep`: search plain and gzip files. See `docs/plan.md`.
 
 mod args;
+mod matcher;
 mod search;
 
 use pipelane_tools_core::{args::lanes, input, rotation, spill, EXIT_ERROR};
@@ -21,10 +22,7 @@ fn run() -> Result<u8, String> {
     } else {
         args.pattern
     };
-    let pattern = regex::bytes::RegexBuilder::new(&source)
-        .case_insensitive(args.ignore_case)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let pattern = matcher::Matcher::new(&source, args.ignore_case).map_err(|e| e.to_string())?;
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }

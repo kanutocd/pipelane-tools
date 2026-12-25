@@ -1,12 +1,12 @@
 //! The pipelines. Ordered mode buffers each input and lets the one that is next
 //! in line write directly; unordered mode writes chunks as they are ready.
 
+use crate::matcher::{newlines, Matcher};
 use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
 use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
 use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::spill::Budget;
-use regex::bytes::Regex;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -49,7 +49,7 @@ impl Options {
 }
 
 pub struct Search {
-    pub pattern: Regex,
+    pub pattern: Matcher,
     pub lanes: usize,
     pub budget: Arc<Budget>,
     pub options: Options,
@@ -112,49 +112,13 @@ fn write(chunk: &[u8]) -> io::Result<()> {
     out.flush()
 }
 
-/// Matches up to `limit` lines of a block and returns how many matched. With
-/// `output`, also returns them, each with the prefix, its line number if the
-/// first line's number is given, and a newline.
-fn scan(
-    pattern: &Regex,
-    block: &[u8],
-    limit: u64,
-    output: Option<(&[u8], Option<u64>)>,
-) -> (Vec<u8>, u64) {
-    let mut out = Vec::new();
-    let mut found = 0;
-    for (offset, line) in (0..).zip(block.split_inclusive(|&b| b == b'\n')) {
-        if found == limit {
-            break;
-        }
-        let text = line.strip_suffix(b"\n").unwrap_or(line);
-        if !pattern.is_match(text) {
-            continue;
-        }
-        found += 1;
-        if let Some((prefix, first)) = output {
-            out.extend_from_slice(prefix);
-            if let Some(first) = first {
-                out.extend_from_slice(format!("{}:", first + offset).as_bytes());
-            }
-            out.extend_from_slice(text);
-            out.push(b'\n');
-        }
-    }
-    (out, found)
-}
-
-fn newlines(block: &[u8]) -> u64 {
-    block.iter().filter(|&&b| b == b'\n').count() as u64
-}
-
 /// The output for one input: one chunk per block, then the count or name if
 /// that was asked for. An `Err` is a message about this input; the run goes on.
 struct Matches {
     input: Input,
     opened: bool,
     blocks: Option<Blocks>,
-    pattern: Regex,
+    pattern: Matcher,
     options: Options,
     prefix: Vec<u8>,
     /// Number of the next line.
@@ -210,7 +174,7 @@ impl Iterator for Matches {
                     let number = self.options.line_numbers.then_some(self.line);
                     let lines = (self.options.output == Output::Lines)
                         .then_some((&self.prefix[..], number));
-                    let (bytes, found) = scan(&self.pattern, &block, limit - self.found, lines);
+                    let (bytes, found) = self.pattern.scan(&block, limit - self.found, lines);
                     self.found += found;
                     if number.is_some() {
                         self.line += newlines(&block);
@@ -280,7 +244,7 @@ impl Search {
         let search = move |(first, block): (u64, io::Result<Vec<u8>>)| {
             let lines =
                 (output == Output::Lines).then_some((&b""[..], line_numbers.then_some(first)));
-            block.map(|b| scan(&pattern, &b, u64::MAX, lines))
+            block.map(|b| pattern.scan(&b, u64::MAX, lines))
         };
         let found = if unordered {
             stream(blocks).pipe_n(self.lanes, search)

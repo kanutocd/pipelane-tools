@@ -161,9 +161,12 @@ name = "pipelane-grep"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "memchr",
  "pipelane",
  "pipelane-tools-core",
  "regex",
+ "regex-automata",
+ "regex-syntax",
  "tempfile",
 ]
 

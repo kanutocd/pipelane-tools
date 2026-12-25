@@ -205,3 +205,11 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - `pl-stat` uses segments before `pl-grep`, as it only has to merge summaries.
 - Segments go into the core in Phase 8, one phase before their second user. Both users are planned, so this is within the rule that core code needs two.
 - `pl-cat` is left out.
+
+## 2026-12-25: the matching loop
+
+- The block is searched by a second regex built from the parsed pattern, with `^` and `$` matching at newlines and newlines removed from everything else. Without that removal, a pattern that can run across lines, such as `(?s)x.*q|y`, rescanned the block from every line: 21 s instead of 0.09 s on 300,000 lines.
+- Lines are still matched again on their own, as planned.
+- `\A`, `\z`, `(?-m)` anchors and `(?R)` anchors are matched line by line.
+- One CPU, 512 MiB of JSON lines, `-j1`, seconds before and after: rare literal 0.63 and 0.14, frequent literal 1.14 and 1.01, regular expression 1.02 and 0.44, `-i` 1.27 and 0.54, pattern with no literal 0.69 and 0.29, `-c` frequent 0.65 and 0.41.
+- `memchr`, `regex-automata` and `regex-syntax` become direct dependencies of `pipelane-grep`, at the versions `regex` already locked.
