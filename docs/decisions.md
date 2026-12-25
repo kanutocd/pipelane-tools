@@ -176,3 +176,11 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - A percentile is clamped to the smallest and largest value seen, which can only bring it closer.
 - Sums use Neumaier's method. Ordered mode merges in input order, so it repeats for files; from live stdin the blocks can split differently, and the last digit of a sum could differ.
 - Passing `--max-groups` exits the process at once, since stdin may be blocked in a read.
+
+## 2026-12-25: release preparation
+
+- Zero padding after a gzip stream is ignored. Other trailing data is an error, where `gzip -cdf` copies it through; this is the one case where `pl-cat` is known to differ from it on a gzip file with a readable stream.
+- A Windows console shows bytes that are not UTF-8 as U+FFFD, instead of failing.
+- All four crates are publishable. The names were still free on crates.io, and no Ubuntu 24.04 package ships `pl-cat`, `pl-grep` or `pl-stat`.
+- Publishing is done by hand, following `RELEASING.md`. No publishing token is in CI.
+- Benchmarks run from the `Bench` workflow or `scripts/bench.py`. None are published yet: the development sandbox has one CPU.

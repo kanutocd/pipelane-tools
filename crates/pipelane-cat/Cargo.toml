@@ -1,12 +1,15 @@
 [package]
 name = "pipelane-cat"
 description = "pl-cat, part of pipelane-tools"
-publish = false
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["cat", "gzip", "parallel", "logs"]
+categories = ["command-line-utilities"]
 
 [[bin]]
 name = "pl-cat"

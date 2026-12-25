@@ -1,0 +1,18 @@
+name: Bench
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - run: cargo install ag --locked --version 0.19.5
+      - run: cargo build --release --locked
+      - run: python3 scripts/bench.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

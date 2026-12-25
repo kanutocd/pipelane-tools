@@ -4,6 +4,7 @@
 use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
 use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
+use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::spill::Budget;
 use regex::bytes::Regex;
 use std::io::{self, Write};
@@ -106,7 +107,7 @@ impl Report {
 }
 
 fn write(chunk: &[u8]) -> io::Result<()> {
-    let mut out = io::stdout().lock();
+    let mut out = stdout();
     out.write_all(chunk)?;
     out.flush()
 }
@@ -365,7 +366,7 @@ impl Search {
                 });
         } else {
             let stop = Arc::clone(&report.stop);
-            write_in_order(inputs, lanes, budget, stop, open, io::stdout, |done| {
+            write_in_order(inputs, lanes, budget, stop, open, stdout, |done| {
                 report.finished(done);
             });
         }

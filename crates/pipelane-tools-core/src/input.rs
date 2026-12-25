@@ -1,6 +1,6 @@
 //! Inputs, gzip detection and line-aligned blocks.
 
-use flate2::read::MultiGzDecoder;
+use crate::gzip::Members;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -55,7 +55,7 @@ fn decode(mut raw: impl Read + Send + 'static) -> io::Result<Box<dyn Read + Send
     let gzip = head == MAGIC;
     let all = io::Cursor::new(head).chain(raw);
     Ok(if gzip {
-        Box::new(MultiGzDecoder::new(all))
+        Box::new(Members::new(io::BufReader::new(all)))
     } else {
         Box::new(all)
     })

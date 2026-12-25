@@ -1,12 +1,15 @@
 [package]
 name = "pipelane-grep"
 description = "pl-grep, part of pipelane-tools"
-publish = false
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["grep", "gzip", "parallel", "logs", "regex"]
+categories = ["command-line-utilities"]
 
 [[bin]]
 name = "pl-grep"

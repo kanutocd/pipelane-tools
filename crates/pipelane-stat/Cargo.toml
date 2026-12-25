@@ -1,12 +1,15 @@
 [package]
 name = "pipelane-stat"
 description = "pl-stat, part of pipelane-tools"
-publish = false
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["statistics", "jsonl", "parallel", "logs"]
+categories = ["command-line-utilities"]
 
 [[bin]]
 name = "pl-stat"

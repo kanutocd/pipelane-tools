@@ -3,6 +3,7 @@
 use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
 use pipelane_tools_core::ordered::{write_in_order, Chunk};
+use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::spill::Budget;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +22,7 @@ struct Out(Option<Arc<Mutex<Numbering>>>);
 
 impl Write for Out {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let mut out = io::stdout().lock();
+        let mut out = stdout();
         let Some(numbering) = &self.0 else {
             out.write_all(bytes)?;
             return Ok(bytes.len());
@@ -41,7 +42,7 @@ impl Write for Out {
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        io::stdout().flush()
+        stdout().flush()
     }
 }
 

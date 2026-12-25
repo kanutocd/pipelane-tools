@@ -2,7 +2,7 @@
 
 Unix-style tools for text streams and many files, built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** all three tools have their v1 features. Hardening and benchmarks are still to come.
+**Status:** all three tools have their v1 features and are being prepared for their first release.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
@@ -50,5 +50,25 @@ pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
 - `pNN` is within 1% of the nearest-rank value.
 - Rows are sorted by group: null, booleans, numbers, then strings. In the table, a null and the string `null` look the same; `--json` tells them apart.
 - More than 10,000 groups is an error unless `--max-groups` raises the limit.
+
+## Install
+
+After the first release:
+
+```sh
+cargo install --locked pipelane-cat pipelane-grep pipelane-stat
+```
+
+The minimum supported Rust version is 1.85.
+
+## Gzip input
+
+Gzip is detected by content, not by name, and files of several members are read in full. Zero padding after the stream is ignored. Any other trailing data is reported as an error, unlike `zcat -f`, which copies it through. What could be read from a damaged file is still used.
+
+On a Windows console, bytes that are not UTF-8 are shown as `�`. Pipes and files get them unchanged.
+
+## Benchmarks
+
+`python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub. Results are not published yet.
 
 See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).
