@@ -1,6 +1,10 @@
 # pipelane-tools
 
-Unix-style tools for text streams and many files, built on [pipelane](https://github.com/kanutocd/pipelane).
+Parallel grep, zcat and stats for rotated gzip logs.
+
+Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.83 s where a `zgrep` loop took 4.47 s, and still printed matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo.
+
+The tools work like their Unix namesakes and are built on [pipelane](https://github.com/kanutocd/pipelane).
 
 **Status:** all three tools have their v1 features and are being prepared for their first release.
 

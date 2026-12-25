@@ -1,15 +1,16 @@
 [package]
 name = "pipelane-cat"
-description = "pl-cat, part of pipelane-tools"
+description = "pl-cat: parallel zcat -f for plain and gzip files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+documentation = "https://github.com/kanutocd/pipelane-tools#readme"
 readme = "README.md"
-keywords = ["cat", "gzip", "parallel", "logs"]
-categories = ["command-line-utilities"]
+keywords = ["zcat", "cat", "gzip", "logs", "parallel"]
+categories = ["command-line-utilities", "text-processing"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/pipelane-tools-v{ version }-{ target }.tar.gz"

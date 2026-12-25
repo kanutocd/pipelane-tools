@@ -1,15 +1,16 @@
 [package]
 name = "pipelane-grep"
-description = "pl-grep, part of pipelane-tools"
+description = "pl-grep: parallel grep for plain and gzip logs, in file order"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+documentation = "https://github.com/kanutocd/pipelane-tools#readme"
 readme = "README.md"
-keywords = ["grep", "gzip", "parallel", "logs", "regex"]
-categories = ["command-line-utilities"]
+keywords = ["grep", "zgrep", "gzip", "logs", "parallel"]
+categories = ["command-line-utilities", "text-processing"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/pipelane-tools-v{ version }-{ target }.tar.gz"

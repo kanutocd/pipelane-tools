@@ -1,15 +1,16 @@
 [package]
 name = "pipelane-stat"
-description = "pl-stat, part of pipelane-tools"
+description = "pl-stat: counts, averages and percentiles from JSON Lines logs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+documentation = "https://github.com/kanutocd/pipelane-tools#readme"
 readme = "README.md"
-keywords = ["statistics", "jsonl", "parallel", "logs"]
-categories = ["command-line-utilities"]
+keywords = ["json", "jsonl", "percentile", "statistics", "logs"]
+categories = ["command-line-utilities", "text-processing"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/pipelane-tools-v{ version }-{ target }.tar.gz"
