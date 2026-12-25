@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Times pl-grep, pl-cat and pl-stat against the tools the plan names.
+"""Times pl-grep, pl-cat and pl-stat against the tools the plan names, and
+pl-grep against rg on uncompressed text.
 
     cargo build --release --locked
     python3 scripts/bench.py > bench.md
@@ -27,13 +28,10 @@ FILES = 16
 PATHS = ["/", "/login", "/search", "/cart", "/checkout", "/api/items"]
 
 
-def generate(directory, total, skewed):
-    """Writes FILES gzip logs, oldest first. Skewed: the oldest holds half."""
+def generate(directory, shares, compressed=True):
+    """Writes one log per share of about that many bytes of text, oldest first."""
     directory.mkdir(parents=True)
     rng = random.Random(1)
-    shares = [total // FILES] * FILES
-    if skewed:
-        shares = [total // 2] + [total // 2 // (FILES - 1)] * (FILES - 1)
     names = []
     for index, share in enumerate(shares):
         lines, size = [], 0
@@ -48,8 +46,9 @@ def generate(directory, total, skewed):
             lines.append(line)
             size += len(line) + 1
         block = ("\n".join(lines) + "\n").encode()
-        name = f"log-{index:02}.gz"
-        with gzip.open(directory / name, "wb", compresslevel=6) as out:
+        name = f"log-{index:02}.gz" if compressed else f"log-{index:02}.log"
+        with (gzip.open(directory / name, "wb", compresslevel=6) if compressed
+              else open(directory / name, "wb")) as out:
             for _ in range(max(1, share // size)):
                 out.write(block)
         names.append(name)
@@ -122,12 +121,65 @@ def cases(tools, files):
     ]
 
 
+def plain_cases(tools, files):
+    """pl-grep and rg on uncompressed text, in the shape of cases()."""
+    grep = shlex.quote(str(tools / "pl-grep"))
+    names = " ".join(files)
+    searches = (
+        ("rare matches", "-F " + shlex.quote('"status":503')),
+        ("frequent matches", "-F " + shlex.quote('"status":200')),
+        ("regular expression", shlex.quote(r'"status":(404|503),"ms":[0-9]{3}\.')),
+    )
+    for kind, search in searches:
+        if len(files) > 1:
+            yield f"search, {kind}", [
+                ("rg --sort path", "rg", f"rg -H -N --sort path {search} {names}", False),
+                ("rg", "rg", f"rg -H -N {search} {names}", True),
+                ("pl-grep -j1", None, f"{grep} -j1 {search} {names}", False),
+                ("pl-grep", None, f"{grep} {search} {names}", False),
+                ("pl-grep --unordered", None, f"{grep} --unordered {search} {names}", True),
+            ]
+        else:
+            yield f"search, {kind}", [
+                ("rg FILE", "rg", f"rg -N {search} {names}", False),
+                ("pl-grep FILE", None, f"{grep} {search} {names}", False),
+                ("cat FILE \\| rg", "rg", f"cat {names} | rg -N {search}", False),
+                ("cat FILE \\| pl-grep", None, f"cat {names} | {grep} {search}", False),
+                ("cat FILE \\| pl-grep --unordered", None,
+                 f"cat {names} | {grep} --unordered {search}", True),
+            ]
+
+
+def report(label, cases, directory, work, missing, runs):
+    """Measures each case and checks its rows against the first one."""
+    out, reference = work / "out", work / "reference"
+    for title, rows in cases:
+        print(f"\n### {label}: {title}\n")
+        print("| Command | Seconds | Peak RSS MiB |\n|---|---|---|")
+        first = None
+        for name, needs, command, unordered in rows:
+            if needs in missing:
+                continue
+            seconds, peak = measure(command, directory, out, runs)
+            if first is None:
+                out.replace(reference)
+                first = command
+            elif title == "aggregate":
+                if counts(out) != counts(reference):
+                    raise SystemExit(f"different counts: {command}")
+            elif digest(out, unordered) != digest(reference, unordered):
+                raise SystemExit(f"different output: {command}\nfrom: {first}")
+            print(f"| {name} | {seconds:.2f} | {peak:.0f} |", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size-mb", type=int, default=1024, help="text in each set")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--bin", type=Path, default=ROOT / "target/release")
     parser.add_argument("--work", type=Path, default=ROOT / "target/bench")
+    parser.add_argument("--plain-only", action="store_true",
+                        help="only the searches of uncompressed text")
     args = parser.parse_args()
     for tool in ("pl-grep", "pl-cat", "pl-stat"):
         if not (args.bin / tool).exists():
@@ -136,31 +188,30 @@ def main():
     shutil.rmtree(args.work, ignore_errors=True)
     missing = sorted(t for t in ("zgrep", "zcat", "rg", "agrind") if not shutil.which(t))
     print(f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs, "
-          f"{args.size_mb} MiB of text in {FILES} gzip files, median of {args.runs}.")
-    print("\nPeak RSS cannot read below the size of this script, about 17 MiB.")
+          f"{args.size_mb} MiB of text per set, median of {args.runs}.")
+    print("\nPeak RSS cannot read below the size of this script, about 17 MiB. "
+          "For rg on one file it can include the mapped file.")
     if missing:
         print(f"\nNot installed, so left out: {', '.join(missing)}.")
-    for label, skewed in (("Similar files", False), ("Oldest file holds half", True)):
-        directory = args.work / ("skewed" if skewed else "even")
-        files = generate(directory, args.size_mb << 20, skewed)
-        out, reference = args.work / "out", args.work / "reference"
-        for title, rows in cases(args.bin.resolve(), files):
-            print(f"\n### {label}: {title}\n")
-            print("| Command | Seconds | Peak RSS MiB |\n|---|---|---|")
-            first = None
-            for name, needs, command, unordered in rows:
-                if needs in missing:
-                    continue
-                seconds, peak = measure(command, directory, out, args.runs)
-                if first is None:
-                    out.replace(reference)
-                    first = command
-                elif title == "aggregate":
-                    if counts(out) != counts(reference):
-                        raise SystemExit(f"different counts: {command}")
-                elif digest(out, unordered) != digest(reference, unordered):
-                    raise SystemExit(f"different output: {command}\nfrom: {first}")
-                print(f"| {name} | {seconds:.2f} | {peak:.0f} |", flush=True)
+    if "rg" not in missing:
+        version = subprocess.check_output(["rg", "--version"], text=True).splitlines()[0]
+        print(f"\n{version}.")
+    total = args.size_mb << 20
+    even = [total // FILES] * FILES
+    skewed = [total // 2] + [total // 2 // (FILES - 1)] * (FILES - 1)
+    tools = args.bin.resolve()
+    sets = []
+    if not args.plain_only:
+        sets += [("Similar files", "even", even, True, cases),
+                 ("Oldest file holds half", "skewed", skewed, True, cases)]
+    sets += [("Plain files", "plain", even, False, plain_cases),
+             ("One plain file", "single", [total], False, plain_cases)]
+    for label, folder, shares, compressed, make_cases in sets:
+        directory = args.work / folder
+        files = generate(directory, shares, compressed)
+        report(label, make_cases(tools, files), directory, args.work, missing, args.runs)
+        # The sets are large; keep one at a time on disk.
+        shutil.rmtree(directory)
 
 
 if __name__ == "__main__":
