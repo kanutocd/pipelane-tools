@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Times pl-grep, pl-cat and pl-stat against the tools the plan names, and
-pl-grep against rg on uncompressed text.
+"""Times pl-grep, pl-cat and pl-stat against the tools the plan names, and on
+uncompressed text pl-grep against rg.
 
     cargo build --release --locked
     python3 scripts/bench.py > bench.md
+
+To compare with a published version on the same machine:
+
+    cargo install --locked --version 0.1.0 --root target/baseline \\
+        pipelane-cat pipelane-grep pipelane-stat
+    python3 scripts/bench.py --baseline target/baseline/bin --label 0.1.0
 
 Every tool gets the same files in the same order, and its output is checked
 before its time is reported. Missing tools are left out and named. Unix only.
@@ -122,8 +128,8 @@ def cases(tools, files):
 
 
 def plain_cases(tools, files):
-    """pl-grep and rg on uncompressed text, in the shape of cases()."""
-    grep = shlex.quote(str(tools / "pl-grep"))
+    """pl-grep, rg and pl-stat on uncompressed text, in the shape of cases()."""
+    grep, stat = (shlex.quote(str(tools / t)) for t in ("pl-grep", "pl-stat"))
     names = " ".join(files)
     searches = (
         ("rare matches", "-F " + shlex.quote('"status":503')),
@@ -148,6 +154,26 @@ def plain_cases(tools, files):
                 ("cat FILE \\| pl-grep --unordered", None,
                  f"cat {names} | {grep} --unordered {search}", True),
             ]
+    query = "--json 'count, avg(ms), p95(ms) by path'"
+    rows = [
+        ("pl-stat -j1", None, f"{stat} -j1 {query} {names}", False),
+        ("pl-stat", None, f"{stat} {query} {names}", False),
+        ("pl-stat --unordered", None, f"{stat} --unordered {query} {names}", False),
+    ]
+    if len(files) == 1:
+        # Stdin is already split across lanes, unlike a file.
+        rows.append(("cat FILE \\| pl-stat", None, f"cat {names} | {stat} {query}", False))
+    yield "aggregate", rows
+
+
+def with_baseline(rows, tools, baseline, label):
+    """Follows each row of our own tools with the same command from `baseline`."""
+    for row in rows:
+        yield row
+        name, needs, command, unordered = row
+        if needs is None and baseline:
+            other = command.replace(f"{tools}/", f"{baseline}/")
+            yield f"{name} ({label})", needs, other, unordered
 
 
 def report(label, cases, directory, work, missing, runs):
@@ -179,11 +205,16 @@ def main():
     parser.add_argument("--bin", type=Path, default=ROOT / "target/release")
     parser.add_argument("--work", type=Path, default=ROOT / "target/bench")
     parser.add_argument("--plain-only", action="store_true",
-                        help="only the searches of uncompressed text")
+                        help="only the cases on uncompressed text")
+    parser.add_argument("--baseline", type=Path,
+                        help="directory of other builds of the tools to time too")
+    parser.add_argument("--label", default="baseline",
+                        help="what to call the --baseline rows")
     args = parser.parse_args()
-    for tool in ("pl-grep", "pl-cat", "pl-stat"):
-        if not (args.bin / tool).exists():
-            raise SystemExit(f"{args.bin / tool} is missing; build with --release")
+    for directory in filter(None, (args.bin, args.baseline)):
+        for tool in ("pl-grep", "pl-cat", "pl-stat"):
+            if not (directory / tool).exists():
+                raise SystemExit(f"{directory / tool} is missing")
 
     shutil.rmtree(args.work, ignore_errors=True)
     missing = sorted(t for t in ("zgrep", "zcat", "rg", "agrind") if not shutil.which(t))
@@ -191,6 +222,8 @@ def main():
           f"{args.size_mb} MiB of text per set, median of {args.runs}.")
     print("\nPeak RSS cannot read below the size of this script, about 17 MiB. "
           "For rg on one file it can include the mapped file.")
+    if args.baseline:
+        print(f"\nRows marked ({args.label}) are that build, on the same machine.")
     if missing:
         print(f"\nNot installed, so left out: {', '.join(missing)}.")
     if "rg" not in missing:
@@ -200,6 +233,7 @@ def main():
     even = [total // FILES] * FILES
     skewed = [total // 2] + [total // 2 // (FILES - 1)] * (FILES - 1)
     tools = args.bin.resolve()
+    baseline = args.baseline.resolve() if args.baseline else None
     sets = []
     if not args.plain_only:
         sets += [("Similar files", "even", even, True, cases),
@@ -209,7 +243,9 @@ def main():
     for label, folder, shares, compressed, make_cases in sets:
         directory = args.work / folder
         files = generate(directory, shares, compressed)
-        report(label, make_cases(tools, files), directory, args.work, missing, args.runs)
+        compared = [(title, list(with_baseline(rows, tools, baseline, args.label)))
+                    for title, rows in make_cases(tools, files)]
+        report(label, compared, directory, args.work, missing, args.runs)
         # The sets are large; keep one at a time on disk.
         shutil.rmtree(directory)
 

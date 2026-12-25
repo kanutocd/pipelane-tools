@@ -3,15 +3,19 @@ on:
   workflow_dispatch:
     inputs:
       plain_only:
-        description: "Only pl-grep against rg on uncompressed text"
+        description: "Only the cases on uncompressed text"
         type: boolean
         default: false
+      baseline:
+        description: "Published version to compare with; empty for none"
+        type: string
+        default: "0.1.0"
 permissions:
   contents: read
 jobs:
   bench:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -21,5 +25,20 @@ jobs:
       - if: ${{ !inputs.plain_only }}
         run: cargo install ag --locked --version 0.19.5
       - run: cargo build --release --locked
-      - run: python3 scripts/bench.py ${{ inputs.plain_only && '--plain-only' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the published version
+        if: ${{ inputs.baseline != '' }}
+        env:
+          BASELINE: ${{ inputs.baseline }}
+        run: >
+          cargo install --locked --version "=$BASELINE" --root target/baseline
+          pipelane-cat pipelane-grep pipelane-stat
+      - name: Benchmark
         shell: bash
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          PLAIN_ONLY: ${{ inputs.plain_only }}
+        run: |
+          options=()
+          if [ "$PLAIN_ONLY" = true ]; then options+=(--plain-only); fi
+          if [ -n "$BASELINE" ]; then options+=(--baseline target/baseline/bin --label "$BASELINE"); fi
+          python3 scripts/bench.py "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
