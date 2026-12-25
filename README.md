@@ -69,7 +69,7 @@ On a Windows console, bytes that are not UTF-8 are shown as `�`. Pipes and fil
 
 ## Benchmarks
 
-`python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub. 
+`python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub.
 
 From [one `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51692037066#summary-159792562977) on a GitHub `ubuntu-24.04` runner with 4 CPUs: 1 GiB of JSON log lines in 16 gzip files, median of 5, in seconds. "Similar" means files of equal size; "one big" means the oldest file holds half.
 
@@ -89,6 +89,30 @@ From [one `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/5
 | `zcat -f \| agrind` | 73.69 | 89.41 |
 | `pl-stat` | 3.39 | 6.29 |
 
-Rare and frequent matches are about 0.1% and 70% of lines. The comparison is about many gzip files only: it says nothing about plain text, directory trees or complex patterns. `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package, and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
+Rare and frequent matches are about 0.1% and 70% of lines. These figures are about many gzip files. Uncompressed text is covered below, and directory trees are not measured. `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package, and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
+
+### Uncompressed text
+
+**`rg` is usually the faster tool for rare matches and regular expressions**, by up to about 9 times on one large file. `pl-grep` was ahead for frequent matches in ordered output. With the regular expression on 16 files, ordered, the two were close.
+
+Each cell is seconds on the GitHub runner of [a plain-text `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51713064112#summary-159861551445) / on a second machine. Both are Linux x86_64 with 4 CPUs and ripgrep 14.1.0, with 1 GiB of text and the median of 5.
+
+| 16 files | Rare literal | Frequent literal | Regular expression |
+|---|---|---|---|
+| `rg` | 0.06 / 0.15 | 0.63 / 0.51 | 0.23 / 0.20 |
+| `pl-grep --unordered` | 0.34 / 0.41 | 0.57 / 0.60 | 0.60 / 0.63 |
+| `rg --sort path` | 0.15 / 0.24 | 1.99 / 2.61 | 0.66 / 0.87 |
+| `pl-grep` | 0.36 / 0.45 | 1.19 / 1.38 | 0.61 / 0.79 |
+| `pl-grep -j1` | 0.80 / 1.18 | 1.28 / 1.80 | 1.40 / 1.96 |
+
+| One file | Rare literal | Frequent literal | Regular expression |
+|---|---|---|---|
+| `rg FILE` | 0.09 / 0.17 | 1.52 / 1.75 | 0.56 / 0.77 |
+| `pl-grep FILE` | 0.80 / 1.21 | 1.22 / 1.66 | 1.40 / 2.02 |
+| `cat FILE \| rg` | 0.56 / 0.45 | 1.66 / 2.11 | 0.75 / 0.92 |
+| `cat FILE \| pl-grep` | 0.92 / 1.08 | 1.13 / 1.31 | 1.31 / 1.61 |
+| `cat FILE \| pl-grep --unordered` | 0.64 / 0.76 | 0.86 / 1.04 | 0.99 / 1.39 |
+
+The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`. `pl-grep` searches a file given as an argument on one core, and splits only standard input across lanes. To run these cases alone, use `python3 scripts/bench.py --plain-only`.
 
 See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).
