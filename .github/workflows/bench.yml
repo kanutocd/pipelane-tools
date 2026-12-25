@@ -1,5 +1,11 @@
 name: Bench
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      plain_only:
+        description: "Only pl-grep against rg on uncompressed text"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -12,7 +18,8 @@ jobs:
         with:
           toolchain: stable
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - run: cargo install ag --locked --version 0.19.5
+      - if: ${{ !inputs.plain_only }}
+        run: cargo install ag --locked --version 0.19.5
       - run: cargo build --release --locked
-      - run: python3 scripts/bench.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 scripts/bench.py ${{ inputs.plain_only && '--plain-only' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
