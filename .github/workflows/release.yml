@@ -111,5 +111,5 @@ jobs:
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" \
-              --notes "See CHANGELOG.md. Verify a download with: gh attestation verify <file> --repo $GH_REPO"
+              --notes "See CHANGELOG.md. Verify a download with: gh attestation verify FILE --repo $GH_REPO"
           fi
