@@ -133,6 +133,9 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 4: `pl-stat`
 - [X] Phase 5: release
 - [ ] Phase 6: prebuilt binaries
+- [ ] Phase 7: `pl-grep` matching loop
+- [ ] Phase 8: segments, and `pl-stat` on large files
+- [ ] Phase 9: `pl-grep` on large files, then release 0.2
 
 ## Phases
 
@@ -145,12 +148,33 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 4. `pl-stat`         | Aggregation from files and stdin             | Results match a serial pass; percentiles within bound                                        |
 | 5. Release           | Hardening, docs, benchmarks, CI              | Library published first, then the binaries                                                   |
 | 6. Binaries          | Release archives, Homebrew tap, Scoop bucket | A `v*` tag drafts a release; each tool installs from it and runs                             |
+| 7. Matching loop     | `pl-grep` searches blocks, not single lines  | Same output as line-by-line matching; single-lane time measured before and after             |
+| 8. Segments          | Splitting in core; `pl-stat` uses it         | Same results as 0.1; one large plain file gets faster with more lanes                        |
+| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; large benchmarks published                           |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
 ## Prebuilt binaries
 
 `release.yml` runs on a `v*` tag, checks it against the workspace version, and builds Linux (x86_64 and arm64), macOS (Intel and Apple silicon) and Windows (x86_64). Each target has one archive with all three tools, `pipelane-tools-v<version>-<target>.tar.gz`, or `.zip` on Windows, holding a directory of the same name. The `binstall` metadata in each binary crate depends on these names. Checksums and build attestations are added, and the release stays a draft until published by hand. Before choosing static `musl` builds for Linux, benchmark them against `gnu`.
+
+## 0.2: large plain files
+
+0.1 is built for piles of logs. 0.2 is for one huge plain file too, which 0.1 reads on one core. Profile before each change.
+
+**Matching loop.** `pl-grep` searches a whole block, finds the line around each hit and matches that line again on its own, which covers matches that would cross lines. Patterns for which this is not safe, such as ones with `\A`, `\z` or `(?-m)`, are matched line by line as before. Differential tests compare the two.
+
+**Segments.** `pipelane-tools-core` cuts a plain regular file into ranges that end on a newline and gives a reader for each. Gzip files, stdin and pipes stay whole.
+
+- The segment size is fixed and does not depend on `-j`, so ordered output is the same for any number of lanes.
+- A line belongs to the segment it starts in. The last segment reads to the end of the file.
+- `pl-stat` summarizes segments and merges them. Counts, `min`, `max` and percentiles match 0.1 exactly. `sum` and `avg` can differ from 0.1 in the last digits, and are compared within a relative 1e-11.
+- `pl-grep` writes segments in order. `-c` and `-l` combine them per file, `-q` stops at the first match, and `-m` does not split. How `-n` numbers lines across segments is decided in Phase 9.
+- `pl-cat` does not use segments: it has no per-line work to share out, and one writer passes every byte.
+
+**Benchmarks.** Measure at tens of GiB on 4 or more CPUs, with `-j 1` against the default. Report data that fits in memory separately from data that does not, and cached runs separately from uncached. A standard GitHub runner may lack the disk for this.
+
+**Not in 0.2.** One gzip stream is still decompressed on one core. Whether to move matching or parsing of a single gzip file to other lanes is decided from the profiles.
 
 ## Benchmarks
 

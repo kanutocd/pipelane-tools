@@ -197,3 +197,11 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - Windows binaries link the C runtime statically.
 - The workflow also takes a tag by hand, because `v0.1.0` predates it.
 - The Homebrew formula and Scoop manifest are generated with the checksums and attached to the release. They are copied to their repositories by hand, so CI holds no token for other repositories.
+
+## 2026-12-25: 0.2 is for large plain files
+
+- Phases 7 to 9 are added to the plan. Nothing above 1 GiB has been measured.
+- The matching loop comes first because it helps every input. A probe on one CPU over 512 MiB, matching only: per line against whole block took 383 ms against 62 ms for a rare literal, and 574 ms against 255 ms for `"status":(404|503),"ms":[0-9]{3}\.`. The probe did not build the line re-check.
+- `pl-stat` uses segments before `pl-grep`, as it only has to merge summaries.
+- Segments go into the core in Phase 8, one phase before their second user. Both users are planned, so this is within the rule that core code needs two.
+- `pl-cat` is left out.
