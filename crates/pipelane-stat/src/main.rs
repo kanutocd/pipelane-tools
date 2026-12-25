@@ -7,7 +7,7 @@ mod sketch;
 mod stat;
 mod summary;
 
-use pipelane_tools_core::{args::lanes, rotation, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, input, rotation, EXIT_ERROR};
 use stat::report;
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -24,6 +24,9 @@ fn run() -> Result<u8, String> {
         }
     };
     let expression = Arc::new(expr::parse(&args.expression)?);
+    if cfg!(windows) {
+        input::expand_wildcards(&mut args.inputs);
+    }
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }

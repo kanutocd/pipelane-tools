@@ -128,3 +128,16 @@ fn bad_options_exit_two() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// `Command` passes arguments as they are, as `cmd` and PowerShell do.
+#[cfg(windows)]
+#[test]
+fn wildcards_are_expanded_on_windows() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    write(dir.path(), "b.log", b"b\n")?;
+    write(dir.path(), "a.log", b"a\n")?;
+    let got = pl_cat(dir.path(), &["*.log"])?;
+    assert_eq!(got.status.code(), Some(0));
+    assert_eq!(got.stdout, b"a\nb\n");
+    Ok(())
+}

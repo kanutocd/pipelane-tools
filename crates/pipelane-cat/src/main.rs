@@ -3,7 +3,7 @@
 mod args;
 mod cat;
 
-use pipelane_tools_core::{args::lanes, rotation, spill, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, input, rotation, spill, EXIT_ERROR};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -16,6 +16,9 @@ fn run() -> Result<u8, String> {
             return print(concat!("pl-cat ", env!("CARGO_PKG_VERSION"), "\n"))
         }
     };
+    if cfg!(windows) {
+        input::expand_wildcards(&mut args.inputs);
+    }
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }

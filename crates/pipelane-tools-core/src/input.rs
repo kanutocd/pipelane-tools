@@ -61,6 +61,49 @@ fn decode(mut raw: impl Read + Send + 'static) -> io::Result<Box<dyn Read + Send
     })
 }
 
+/// Replaces each file argument that holds `*` or `?` with the files it
+/// matches, sorted by name. Unix shells do this before a program starts;
+/// Windows shells leave it to the program. A pattern that matches nothing is
+/// kept, so that it is reported as a missing file.
+pub fn expand_wildcards(inputs: &mut Vec<Input>) {
+    let options = glob::MatchOptions {
+        case_sensitive: false,
+        ..glob::MatchOptions::default()
+    };
+    *inputs = std::mem::take(inputs)
+        .into_iter()
+        .flat_map(|input| {
+            let matches = match &input {
+                Input::File(path) => path
+                    .to_str()
+                    .filter(|p| p.contains(['*', '?']))
+                    .and_then(|p| glob::glob_with(&literal_brackets(p), options).ok())
+                    .map(|paths| paths.filter_map(Result::ok).collect::<Vec<_>>())
+                    .unwrap_or_default(),
+                Input::Stdin => Vec::new(),
+            };
+            if matches.is_empty() {
+                vec![input]
+            } else {
+                matches.into_iter().map(Input::File).collect()
+            }
+        })
+        .collect();
+}
+
+/// `[` and `]` are common in Windows file names, so they only mean themselves.
+fn literal_brackets(pattern: &str) -> String {
+    let mut escaped = String::with_capacity(pattern.len());
+    for c in pattern.chars() {
+        match c {
+            '[' => escaped.push_str("[[]"),
+            ']' => escaped.push_str("[]]"),
+            _ => escaped.push(c),
+        }
+    }
+    escaped
+}
+
 /// Splits an input into blocks that end on a line boundary. Only the last block
 /// of an input, and the pieces of a split line, may lack the newline.
 pub struct Blocks {
@@ -229,6 +272,29 @@ mod tests {
         let parts: Vec<_> = split.collect::<io::Result<_>>()?;
         assert!(parts.len() > 2);
         assert_eq!(parts.concat(), text);
+        Ok(())
+    }
+
+    #[test]
+    fn wildcards_expand_to_sorted_files_and_brackets_are_literal() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("run[1]");
+        std::fs::create_dir(&root)?;
+        for name in ["b.log", "a.LOG", "c.txt"] {
+            std::fs::write(root.join(name), "")?;
+        }
+        let arg = |name: &str| Input::File(root.join(name));
+        let mut inputs = vec![arg("*.log"), Input::Stdin, arg("*.none"), arg("c.txt")];
+        expand_wildcards(&mut inputs);
+        let got: Vec<_> = inputs.iter().map(Input::label).collect();
+        let want = [
+            arg("a.LOG"),
+            arg("b.log"),
+            Input::Stdin,
+            arg("*.none"),
+            arg("c.txt"),
+        ];
+        assert_eq!(got, want.iter().map(Input::label).collect::<Vec<_>>());
         Ok(())
     }
 }

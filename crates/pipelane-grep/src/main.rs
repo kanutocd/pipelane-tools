@@ -3,7 +3,7 @@
 mod args;
 mod search;
 
-use pipelane_tools_core::{args::lanes, rotation, spill, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, input, rotation, spill, EXIT_ERROR};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -25,6 +25,9 @@ fn run() -> Result<u8, String> {
         .case_insensitive(args.ignore_case)
         .build()
         .map_err(|e| e.to_string())?;
+    if cfg!(windows) {
+        input::expand_wildcards(&mut args.inputs);
+    }
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }

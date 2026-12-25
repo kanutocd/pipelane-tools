@@ -13,6 +13,7 @@ categories = ["compression", "filesystem"]
 
 [dependencies]
 flate2.workspace = true
+glob.workspace = true
 pipelane.workspace = true
 tempfile.workspace = true
 

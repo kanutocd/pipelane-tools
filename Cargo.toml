@@ -12,6 +12,7 @@ repository = "https://github.com/kanutocd/pipelane-tools"
 
 [workspace.dependencies]
 flate2 = "1.1.11"
+glob = "0.3.4"
 pipelane = "0.5"
 regex = "1.13.2"
 tempfile = "3.27"
