@@ -131,7 +131,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 2: `pl-grep` options
 - [X] Phase 3: `pl-cat`
 - [X] Phase 4: `pl-stat`
-- [ ] Phase 5: release
+- [X] Phase 5: release
 - [ ] Phase 6: prebuilt binaries
 
 ## Phases
