@@ -57,11 +57,30 @@ pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
 
 ## Install
 
+Prebuilt binaries install all three tools and need no Rust toolchain.
+
+```sh
+brew install kanutocd/tap/pipelane-tools    # macOS and Linux
+```
+
+```powershell
+scoop bucket add kanutocd https://github.com/kanutocd/scoop-bucket    # Windows
+scoop install kanutocd/pipelane-tools
+```
+
+With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), on any of them:
+
+```sh
+cargo binstall pipelane-cat pipelane-grep pipelane-stat
+```
+
+Or download an archive from the [releases page](https://github.com/kanutocd/pipelane-tools/releases). Each release has checksums and build attestations. The Linux binaries need glibc 2.34 or later.
+
+To build from source, with Rust 1.85 or later:
+
 ```sh
 cargo install --locked pipelane-cat pipelane-grep pipelane-stat
 ```
-
-The minimum supported Rust version is 1.85.
 
 ## Gzip input
 
