@@ -184,3 +184,9 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - All four crates are publishable. The names were still free on crates.io, and no Ubuntu 24.04 package ships `pl-cat`, `pl-grep` or `pl-stat`.
 - Publishing is done by hand, following `RELEASING.md`. No publishing token is in CI.
 - Benchmarks run from the `Bench` workflow or `scripts/bench.py`. None are published yet: the development sandbox has one CPU.
+
+## 2026-12-25: prebuilt binaries are Phase 6; wildcards and `binstall` metadata come first
+
+- Phase 5 stays the crates.io release. Binaries do not block it.
+- The `binstall` metadata ships in 0.1.0 because a published manifest cannot be changed. It fixes the archive names described in the plan.
+- On Windows the tools expand `*` and `?` in file arguments, without regard to case. `[` and `]` stand for themselves, and patterns and option values are left alone.

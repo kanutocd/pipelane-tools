@@ -132,6 +132,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 3: `pl-cat`
 - [X] Phase 4: `pl-stat`
 - [ ] Phase 5: release
+- [ ] Phase 6: prebuilt binaries
 
 ## Phases
 
@@ -143,8 +144,13 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 3. `pl-cat`          | Second binary; extract `pipelane-tools-core` | Ordered output matches `zcat -f` over files in the same order                                |
 | 4. `pl-stat`         | Aggregation from files and stdin             | Results match a serial pass; percentiles within bound                                        |
 | 5. Release           | Hardening, docs, benchmarks, CI              | Library published first, then the binaries                                                   |
+| 6. Binaries          | Release archives, Homebrew tap, Scoop bucket | A `v*` tag drafts a release; each tool installs from it and runs                             |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
+
+## Prebuilt binaries
+
+`release.yml` runs on a `v*` tag, checks it against the workspace version, and builds Linux (x86_64 and arm64), macOS (Intel and Apple silicon) and Windows (x86_64). Each target has one archive with all three tools, `pipelane-tools-v<version>-<target>.tar.gz`, or `.zip` on Windows, holding a directory of the same name. The `binstall` metadata in each binary crate depends on these names. Checksums and build attestations are added, and the release stays a draft until published by hand. Before choosing static `musl` builds for Linux, benchmark them against `gnu`.
 
 ## Benchmarks
 

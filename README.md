@@ -65,7 +65,7 @@ The minimum supported Rust version is 1.85.
 
 Gzip is detected by content, not by name, and files of several members are read in full. Zero padding after the stream is ignored. Any other trailing data is reported as an error, unlike `zcat -f`, which copies it through. What could be read from a damaged file is still used.
 
-On a Windows console, bytes that are not UTF-8 are shown as `�`. Pipes and files get them unchanged.
+On Windows, the tools expand `*` and `?` in file arguments themselves. On a Windows console, bytes that are not UTF-8 are shown as `�`. Pipes and files get them unchanged.
 
 ## Benchmarks
 
