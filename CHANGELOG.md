@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prebuilt binaries for Linux, macOS and Windows, a Homebrew formula and a Scoop manifest.
+
 ## 0.1.0 - 2026-12-25
 
 First release.

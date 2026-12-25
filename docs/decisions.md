@@ -190,3 +190,10 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - Phase 5 stays the crates.io release. Binaries do not block it.
 - The `binstall` metadata ships in 0.1.0 because a published manifest cannot be changed. It fixes the archive names described in the plan.
 - On Windows the tools expand `*` and `?` in file arguments, without regard to case. `[` and `]` stand for themselves, and patterns and option values are left alone.
+
+## 2026-12-25: how the binaries are built
+
+- Linux binaries are `gnu`, built on Ubuntu 24.04, as 22.04 runners are being retired. The workflow fails if one needs a glibc newer than 2.35. `musl` has not been benchmarked, so it is not offered.
+- Windows binaries link the C runtime statically.
+- The workflow also takes a tag by hand, because `v0.1.0` predates it.
+- The Homebrew formula and Scoop manifest are generated with the checksums and attached to the release. They are copied to their repositories by hand, so CI holds no token for other repositories.
