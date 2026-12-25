@@ -69,6 +69,26 @@ On a Windows console, bytes that are not UTF-8 are shown as `�`. Pipes and fil
 
 ## Benchmarks
 
-`python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub. Results are not published yet.
+`python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub. 
+
+From [one `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51692037066#summary-159792562977) on a GitHub `ubuntu-24.04` runner with 4 CPUs: 1 GiB of JSON log lines in 16 gzip files, median of 5, in seconds. "Similar" means files of equal size; "one big" means the oldest file holds half.
+
+| Searching gzip files | Similar, rare | Similar, frequent | One big, rare | One big, frequent |
+|---|---|---|---|---|
+| `zgrep` loop | 4.47 | 4.48 | 4.39 | 4.43 |
+| `rg -z --sort path` | 4.44 | 4.46 | 4.28 | 4.30 |
+| `pl-grep` | 0.83 | 1.27 | 1.57 | 1.87 |
+| `rg -z` (unordered) | 1.33 | 1.69 | 2.73 | 3.02 |
+| `pl-grep --unordered` | 0.83 | 1.02 | 1.36 | 1.47 |
+
+| Decompressing and aggregating | Similar | One big |
+|---|---|---|
+| `zcat -f` | 4.58 | 4.37 |
+| `pl-cat` | 1.29 | 1.68 |
+| `pl-cat --unordered` | 0.77 | 1.13 |
+| `zcat -f \| agrind` | 73.69 | 89.41 |
+| `pl-stat` | 3.39 | 6.29 |
+
+Rare and frequent matches are about 0.1% and 70% of lines. The comparison is about many gzip files only: it says nothing about plain text, directory trees or complex patterns. `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package, and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
 
 See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).
