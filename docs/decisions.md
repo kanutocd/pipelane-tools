@@ -235,3 +235,10 @@ Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
 
 - `-n` and `-m` do not split in 0.2. Numbering in the writer would add per-line work to the one serial step.
 - `-c` and `-l` share a tally between the segments of a file, and the last to finish prints the line. With `-l`, the others stop reading once one has a match.
+
+## 2026-12-26: lanes are held close to the writer
+
+- A 4 CPU benchmark of 0.2 on 4 GiB in one plain file, frequent matches: ordered took 7.33 s against 4.95 s for 0.1.0, which read it on one lane.
+- Cause: lanes ran up to 29 segments ahead of the writer, so output overflowed the 64 MiB budget and spilled. The writer now starts at most `-j` plus 2 inputs, counting the one next in line. On one CPU over 512 MiB, `-j4` and `-j8` then spilled nothing.
+- This corrects the 2026-12-23 correction about lanes finishing only `-j` minus 1 files ahead. That holds while the first file is slow to search. When the writer is slow, pipelane keeps collecting results and lanes run much further, as the original entry said.
+- Whether this fixes the runner's result is not yet measured.
