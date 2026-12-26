@@ -134,7 +134,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 5: release
 - [X] Phase 6: prebuilt binaries
 - [X] Phase 7: `pl-grep` matching loop
-- [ ] Phase 8: segments, and `pl-stat` on large files
+- [X] Phase 8: segments, and `pl-stat` on large files
 - [ ] Phase 9: `pl-grep` on large files, then release 0.2
 
 ## Phases
