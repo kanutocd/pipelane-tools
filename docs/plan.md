@@ -136,6 +136,8 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 7: `pl-grep` matching loop
 - [X] Phase 8: segments, and `pl-stat` on large files
 - [ ] Phase 9: `pl-grep` on large files, then release 0.2
+- [ ] Phase 10: directory walk, and `pl-grep -r`
+- [ ] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 
 ## Phases
 
@@ -151,6 +153,8 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 7. Matching loop     | `pl-grep` searches blocks, not single lines  | Same output as line-by-line matching; single-lane time measured before and after             |
 | 8. Segments          | Splitting in core; `pl-stat` uses it         | Same results as 0.1; one large plain file gets faster with more lanes                        |
 | 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                           |
+| 10. Directory walk   | Walk in core; `pl-grep -r`                   | Same lines as `grep -r` on text files; stable order; time to first output measured     |
+| 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                      |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -175,6 +179,24 @@ Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8,
 **Benchmarks.** Measure at tens of GiB on 4 or more CPUs, with `-j 1` against the default. Report data that fits in memory separately from data that does not, and cached runs separately from uncached. A standard GitHub runner may lack the disk for this. 0.2.0 is released on 4 GiB results instead; this measurement is left to a later minor version (see `docs/decisions.md`).
 
 **Not in 0.2.** One gzip stream is still decompressed on one core. Whether to move matching or parsing of a single gzip file to other lanes is decided from the profiles.
+
+## 0.3: directory walk
+
+With `-r`, the tools search whole log trees without `find` or `xargs`. The walk lives in `pipelane-tools-core` and behaves the same in all three. Without `-r`, nothing changes.
+
+**The walk.** A directory argument gives every regular file under it, hidden ones included. Symlinks met during the walk are not followed. A directory or file that cannot be read is reported, the run goes on, and the exit status is 2.
+
+**Order.** Files are sorted by path, so output is the same from run to run. A rotation family stays together, and `--rotated` puts it oldest first. The first version finishes the walk before reading any file. Measure the time to first output on a large tree before deciding whether the walk has to feed the search as it goes.
+
+**Binary files.** `pl-grep` and `pl-stat` skip binary files found by the walk, judged by a NUL byte near the start, after decompression. `pl-cat` copies them, since it passes bytes on unchanged. A file named on the command line is handled as before.
+
+**`--include GLOB`.** Keeps only walked files whose name matches. It can be given more than once. It helps `pl-stat`, which would otherwise merge unrelated logs into one summary.
+
+**Dependencies.** `walkdir` or `ignore`, chosen in Phase 10 under the dependency rules.
+
+**Not in 0.3.** `.gitignore` rules, hidden-file rules and file type filters. `rg` does those well for source trees.
+
+**Open, decided in Phase 10:** whether `-r` with no file argument searches the current directory, as `grep -r` does, or reads stdin.
 
 ## Benchmarks
 

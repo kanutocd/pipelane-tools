@@ -248,3 +248,9 @@ Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
 - The plan asks for benchmarks at tens of GiB, with data larger than memory and uncached runs reported separately. 0.2.0 is released without them, on runs at 1 GiB and 4 GiB, cached and within memory.
 - The large benchmark can be done in a future minor version bump. `scripts/bench.py` has `--size-mb`, but no uncached runs yet.
 - Claims about large files stay within what was measured: 4 GiB of plain text on 4 CPUs.
+
+## 2026-12-26: 0.3 adds a directory walk
+
+- `-r` for all three tools, kept small: no ignore rules or file type filters. The aim is log trees, not source trees.
+- `pl-grep` comes first (Phase 10), then the other two and the release (Phase 11).
+- On a 76 GB project tree on one machine, `rg --files` took 0.43 s, so the walk is finished before the search in the first version. This is one cached tree, not a general result.
