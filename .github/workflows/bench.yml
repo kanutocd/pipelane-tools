@@ -10,6 +10,10 @@ on:
         description: "Published version to compare with; empty for none"
         type: string
         default: "0.1.0"
+      profile:
+        description: "Profile ordered pl-grep instead of benchmarking"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -21,18 +25,34 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
-      - run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - if: ${{ !inputs.plain_only }}
+      - if: ${{ !inputs.profile }}
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - if: ${{ !inputs.plain_only && !inputs.profile }}
         run: cargo install ag --locked --version 0.19.5
       - run: cargo build --release --locked
       - name: Build the published version
-        if: ${{ inputs.baseline != '' }}
+        if: ${{ inputs.baseline != '' && !inputs.profile }}
         env:
           BASELINE: ${{ inputs.baseline }}
         run: >
           cargo install --locked --version "=$BASELINE" --root target/baseline
           pipelane-cat pipelane-grep pipelane-stat
+      - name: Profile
+        if: ${{ inputs.profile }}
+        shell: bash
+        env:
+          # Names for perf to print.
+          CARGO_PROFILE_RELEASE_DEBUG: "1"
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+        run: |
+          # Without perf the script still reports the timings.
+          sudo apt-get update
+          sudo apt-get install -y "linux-tools-$(uname -r)" || true
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          cargo build --release --locked
+          python3 scripts/profile.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Benchmark
+        if: ${{ !inputs.profile }}
         shell: bash
         env:
           BASELINE: ${{ inputs.baseline }}
