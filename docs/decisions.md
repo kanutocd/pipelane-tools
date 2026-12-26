@@ -242,3 +242,9 @@ Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
 - Cause: lanes ran up to 29 segments ahead of the writer, so output overflowed the 64 MiB budget and spilled. The writer now starts at most `-j` plus 2 inputs, counting the one next in line. On one CPU over 512 MiB, `-j4` and `-j8` then spilled nothing.
 - This corrects the 2026-12-23 correction about lanes finishing only `-j` minus 1 files ahead. That holds while the first file is slow to search. When the writer is slow, pipelane keeps collecting results and lanes run much further, as the original entry said.
 - Whether this fixes the runner's result is not yet measured.
+
+## 2026-12-26: 0.2.0 is released on 4 GiB measurements
+
+- The plan asks for benchmarks at tens of GiB, with data larger than memory and uncached runs reported separately. 0.2.0 is released without them, on runs at 1 GiB and 4 GiB, cached and within memory.
+- The large benchmark can be done in a future minor version bump. `scripts/bench.py` has `--size-mb`, but no uncached runs yet.
+- Claims about large files stay within what was measured: 4 GiB of plain text on 4 CPUs.

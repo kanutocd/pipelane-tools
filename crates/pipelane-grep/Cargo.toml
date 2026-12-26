@@ -27,7 +27,7 @@ path = "src/main.rs"
 
 [dependencies]
 pipelane.workspace = true
-pipelane-tools-core = { path = "../pipelane-tools-core", version = "0.1.0" }
+pipelane-tools-core = { path = "../pipelane-tools-core", version = "0.2.0" }
 regex.workspace = true
 memchr.workspace = true
 regex-automata.workspace = true

@@ -27,7 +27,7 @@ path = "src/main.rs"
 
 [dependencies]
 pipelane.workspace = true
-pipelane-tools-core = { path = "../pipelane-tools-core", version = "0.1.0" }
+pipelane-tools-core = { path = "../pipelane-tools-core", version = "0.2.0" }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 
 [dev-dependencies]

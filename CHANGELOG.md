@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- `pl-stat` reads a large plain file on several lanes.
-- `pl-grep` does too, except with `-n` or `-m`.
+## 0.2.0 - 2026-12-26
 
+Large plain files, and prebuilt binaries.
+
+- `pl-grep` and `pl-stat` read a large plain file on several lanes. `pl-grep` does not when given `-n` or `-m`.
 - `pl-grep` searches whole blocks instead of one line at a time, which is faster.
+- `pl-grep` and `pl-cat` no longer let lanes run far ahead of a slow output, which filled the memory budget and spilled to disk.
 - Prebuilt binaries for Linux, macOS and Windows, a Homebrew formula and a Scoop manifest.
 
 ## 0.1.0 - 2026-12-25

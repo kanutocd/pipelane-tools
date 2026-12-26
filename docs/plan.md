@@ -150,7 +150,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 6. Binaries          | Release archives, Homebrew tap, Scoop bucket | A `v*` tag drafts a release; each tool installs from it and runs                             |
 | 7. Matching loop     | `pl-grep` searches blocks, not single lines  | Same output as line-by-line matching; single-lane time measured before and after             |
 | 8. Segments          | Splitting in core; `pl-stat` uses it         | Same results as 0.1; one large plain file gets faster with more lanes                        |
-| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; large benchmarks published                           |
+| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                           |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -172,7 +172,7 @@ Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8,
 - `pl-grep` writes segments in order. `-c` and `-l` combine them per file, `-q` stops at the first match, and `-m` does not split. How `-n` numbers lines across segments is decided in Phase 9.
 - `pl-cat` does not use segments: it has no per-line work to share out, and one writer passes every byte.
 
-**Benchmarks.** Measure at tens of GiB on 4 or more CPUs, with `-j 1` against the default. Report data that fits in memory separately from data that does not, and cached runs separately from uncached. A standard GitHub runner may lack the disk for this.
+**Benchmarks.** Measure at tens of GiB on 4 or more CPUs, with `-j 1` against the default. Report data that fits in memory separately from data that does not, and cached runs separately from uncached. A standard GitHub runner may lack the disk for this. 0.2.0 is released on 4 GiB results instead; this measurement is left to a later minor version (see `docs/decisions.md`).
 
 **Not in 0.2.** One gzip stream is still decompressed on one core. Whether to move matching or parsing of a single gzip file to other lanes is decided from the profiles.
 

@@ -2,11 +2,11 @@
 
 Parallel grep, zcat and stats for rotated gzip logs.
 
-Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.83 s where a `zgrep` loop took 4.47 s, and still printed matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo.
+Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.78 s where a `zgrep` loop took 4.97 s, and still printed matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo.
 
 The tools work like their Unix namesakes and are built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** 0.1.0 is the first release, with the v1 features of all three tools.
+**Status:** 0.2.0. All three tools have their v1 features, and `pl-grep` and `pl-stat` share a large plain file between lanes.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
@@ -94,48 +94,54 @@ On Windows, the tools expand `*` and `?` in file arguments themselves. On a Wind
 
 `python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub.
 
-From [one `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51692037066#summary-159792562977) on a GitHub `ubuntu-24.04` runner with 4 CPUs: 1 GiB of JSON log lines in 16 gzip files, median of 5, in seconds. "Similar" means files of equal size; "one big" means the oldest file holds half.
+Each figure is seconds on a GitHub `ubuntu-24.04` runner with 4 CPUs: the median of 5, of JSON log lines that fit in memory and are already cached. Rare and frequent matches are about 0.1% and 70% of lines.
+
+### Gzip files
+
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51913739530) over 1 GiB of text in 16 gzip files. "Similar" means files of equal size; "one big" means the oldest file holds half.
 
 | Searching gzip files  | Similar, rare | Similar, frequent | One big, rare | One big, frequent |
 |-----------------------|---------------|-------------------|---------------|-------------------|
-| `zgrep` loop          | 4.47          | 4.48              | 4.39          | 4.43              |
-| `rg -z --sort path`   | 4.44          | 4.46              | 4.28          | 4.30              |
-| `pl-grep`             | 0.83          | 1.27              | 1.57          | 1.87              |
-| `rg -z` (unordered)   | 1.33          | 1.69              | 2.73          | 3.02              |
-| `pl-grep --unordered` | 0.83          | 1.02              | 1.36          | 1.47              |
+| `zgrep` loop          | 4.97          | 4.99              | 4.94          | 5.03              |
+| `rg -z --sort path`   | 4.92          | 4.95              | 4.89          | 5.02              |
+| `pl-grep`             | 0.78          | 1.18              | 1.48          | 1.91              |
+| `rg -z` (unordered)   | 1.49          | 1.87              | 3.07          | 3.44              |
+| `pl-grep --unordered` | 0.78          | 1.04              | 1.28          | 1.60              |
 
 | Decompressing and aggregating | Similar | One big |
 |-------------------------------|---------|---------|
-| `zcat -f`                     | 4.58    | 4.37    |
-| `pl-cat`                      | 1.29    | 1.68    |
-| `pl-cat --unordered`          | 0.77    | 1.13    |
-| `zcat -f \| agrind`           | 73.69   | 89.41   |
-| `pl-stat`                     | 3.39    | 6.29    |
+| `zcat -f`                     | 4.97    | 4.92    |
+| `pl-cat`                      | 1.08    | 1.70    |
+| `pl-cat --unordered`          | 0.94    | 1.36    |
+| `zcat -f \| agrind`           | 95.38   | 123.43  |
+| `pl-stat`                     | 4.26    | 7.31    |
 
-Rare and frequent matches are about 0.1% and 70% of lines. These figures are about many gzip files. Uncompressed text is covered below, and directory trees are not measured. `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package, and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
+`rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package (14.1.0), and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
 
 ### Uncompressed text
 
-**`rg` is usually the faster tool for rare matches and regular expressions**, by up to about 9 times on one large file. `pl-grep` was ahead for frequent matches in ordered output. With the regular expression on 16 files, ordered, the two were close.
-
-Each cell is seconds on the GitHub runner of [a plain-text `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51713064112#summary-159861551445) / on a second machine. Both are Linux x86_64 with 4 CPUs and ripgrep 14.1.0, with 1 GiB of text and the median of 5.
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51913734568#summary-160504721699) over 4 GiB of text. The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`.
 
 | 16 files              | Rare literal | Frequent literal | Regular expression |
 |-----------------------|--------------|------------------|--------------------|
-| `rg`                  | 0.06 / 0.15  | 0.63 / 0.51      | 0.23 / 0.20        |
-| `pl-grep --unordered` | 0.34 / 0.41  | 0.57 / 0.60      | 0.60 / 0.63        |
-| `rg --sort path`      | 0.15 / 0.24  | 1.99 / 2.61      | 0.66 / 0.87        |
-| `pl-grep`             | 0.36 / 0.45  | 1.19 / 1.38      | 0.61 / 0.79        |
-| `pl-grep -j1`         | 0.80 / 1.18  | 1.28 / 1.80      | 1.40 / 1.96        |
+| `rg`                  | 0.18         | 3.19             | 0.71               |
+| `pl-grep --unordered` | 0.23         | 3.80             | 0.82               |
+| `rg --sort path`      | 0.48         | 7.51             | 2.00               |
+| `pl-grep`             | 0.28         | 4.47             | 0.90               |
+| `pl-grep -j1`         | 0.67         | 5.42             | 2.14               |
 
 | One file                          | Rare literal | Frequent literal | Regular expression |
 |-----------------------------------|--------------|------------------|--------------------|
-| `rg FILE`                         | 0.09 / 0.17  | 1.52 / 1.75      | 0.56 / 0.77        |
-| `pl-grep FILE`                    | 0.80 / 1.21  | 1.22 / 1.66      | 1.40 / 2.02        |
-| `cat FILE \| rg`                  | 0.56 / 0.45  | 1.66 / 2.11      | 0.75 / 0.92        |
-| `cat FILE \| pl-grep`             | 0.92 / 1.08  | 1.13 / 1.31      | 1.31 / 1.61        |
-| `cat FILE \| pl-grep --unordered` | 0.64 / 0.76  | 0.86 / 1.04      | 0.99 / 1.39        |
+| `rg FILE`                         | 0.29         | 5.44             | 1.69               |
+| `pl-grep FILE`                    | 0.28         | 2.63             | 0.86               |
+| `cat FILE \| rg`                  | 1.69         | 5.79             | 2.26               |
+| `cat FILE \| pl-grep`             | 1.68         | 3.40             | 2.21               |
+| `cat FILE \| pl-grep --unordered` | 1.72         | 2.99             | 1.83               |
 
-The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`. `pl-grep` searches a file given as an argument on one core, and splits only standard input across lanes. To run these cases alone, use `python3 scripts/bench.py --plain-only`.
+On 16 files, `rg` is ahead when neither tool keeps file order, and `pl-grep` is ahead when both do. On one large file, `pl-grep` shares the file between lanes where `rg` uses one core: they are level on the rare literal, and `pl-grep` takes about half the time on the other two.
+
+`pl-stat` took 14.82 s on the one file, against 40.93 s for 0.1.0, which read it on one lane.
+
+Not measured: data larger than memory, uncached reads, and directory trees. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`.
 
 See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).
