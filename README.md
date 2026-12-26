@@ -37,6 +37,7 @@ pl-grep -ic error app.log*                     # matches per file, ignoring case
 
 - Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), which has no back-references, for example.
 - Binary files are printed like text, not summarized as `binary file matches`.
+- A large plain file is searched on several lanes, except with `-n` or `-m`.
 - A line longer than 64 MiB is skipped and reported.
 - `-q` with a match exits 0 even if another file failed, as `grep` does.
 - `-l` names standard input `(standard input)`, as `grep` does.

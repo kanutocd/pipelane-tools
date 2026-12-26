@@ -2,6 +2,10 @@ name: Bench
 on:
   workflow_dispatch:
     inputs:
+      size_mb:
+        description: "MiB of text per data set; a standard runner has little disk"
+        type: string
+        default: "1024"
       plain_only:
         description: "Only the cases on uncompressed text"
         type: boolean
@@ -57,8 +61,9 @@ jobs:
         env:
           BASELINE: ${{ inputs.baseline }}
           PLAIN_ONLY: ${{ inputs.plain_only }}
+          SIZE_MB: ${{ inputs.size_mb }}
         run: |
-          options=()
+          options=(--size-mb "$SIZE_MB")
           if [ "$PLAIN_ONLY" = true ]; then options+=(--plain-only); fi
           if [ -n "$BASELINE" ]; then options+=(--baseline target/baseline/bin --label "$BASELINE"); fi
           python3 scripts/bench.py "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

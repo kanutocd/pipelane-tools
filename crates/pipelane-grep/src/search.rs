@@ -6,9 +6,10 @@ use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
 use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
 use pipelane_tools_core::output::stdout;
+use pipelane_tools_core::segments::{split, Segment, SEGMENT};
 use pipelane_tools_core::spill::Budget;
 use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// What is printed for the matches of an input.
@@ -45,6 +46,12 @@ impl Options {
     /// Whether reading has to stop as soon as the answer is known.
     fn stops_early(&self) -> bool {
         self.limit() != u64::MAX
+    }
+
+    /// Whether large files may be searched in segments. Line numbers need the
+    /// lines before, and `-m` the matches before.
+    fn may_split(&self) -> bool {
+        self.max_count == u64::MAX && !(self.line_numbers && self.output == Output::Lines)
     }
 }
 
@@ -112,10 +119,33 @@ fn write(chunk: &[u8]) -> io::Result<()> {
     out.flush()
 }
 
-/// The output for one input: one chunk per block, then the count or name if
-/// that was asked for. An `Err` is a message about this input; the run goes on.
+/// What the segments of one file find between them.
+struct Tally {
+    /// Segments not yet finished. The last one prints the count or the name,
+    /// which is all the output the file then has, so it is in place.
+    left: AtomicUsize,
+    found: AtomicU64,
+    /// The file could not be opened, which one segment reports.
+    unreadable: AtomicBool,
+}
+
+/// A segment on its way to a lane.
+struct Job {
+    segment: Segment,
+    /// Shared by the segments of a split file.
+    tally: Option<Arc<Tally>>,
+}
+
+impl AsRef<Input> for Job {
+    fn as_ref(&self) -> &Input {
+        self.segment.input()
+    }
+}
+
+/// The output for one segment: one chunk per block, then the count or name if
+/// that was asked for. An `Err` is a message about its input; the run goes on.
 struct Matches {
-    input: Input,
+    job: Job,
     opened: bool,
     blocks: Option<Blocks>,
     pattern: Matcher,
@@ -130,18 +160,57 @@ struct Matches {
 
 impl Matches {
     fn error(&self, error: &io::Error) -> String {
-        format!("{}: {error}", String::from_utf8_lossy(&self.input.label()))
+        let label = self.job.segment.input().label();
+        format!("{}: {error}", String::from_utf8_lossy(&label))
     }
 
+    /// Whether `-l` already has its answer from another segment of the file.
+    fn answered(&self) -> bool {
+        self.options.output == Output::Names
+            && (self.job.tally.as_ref()).is_some_and(|t| t.found.load(Ordering::Acquire) > 0)
+    }
+
+    fn open(&mut self) -> Option<String> {
+        self.opened = true;
+        match self.job.segment.open() {
+            Ok(reader) => {
+                let live = matches!(self.job.segment.input(), Input::Stdin);
+                self.blocks = Some(Blocks::new(reader, live, Arc::clone(&self.stop)));
+                None
+            }
+            Err(error) => {
+                if let Some(tally) = &self.job.tally {
+                    if tally.unreadable.swap(true, Ordering::AcqRel) {
+                        return None;
+                    }
+                } else {
+                    self.finished = true;
+                }
+                Some(self.error(&error))
+            }
+        }
+    }
+
+    /// The count or name of a whole input, once all of it has been searched.
     fn summary(&self) -> Option<Chunk> {
+        let found = match &self.job.tally {
+            None => self.found,
+            Some(tally) => {
+                let last = tally.left.fetch_sub(1, Ordering::AcqRel) == 1;
+                if !last || tally.unreadable.load(Ordering::Acquire) {
+                    return None;
+                }
+                tally.found.load(Ordering::Acquire)
+            }
+        };
         let bytes = match self.options.output {
-            Output::Count => [&self.prefix[..], format!("{}\n", self.found).as_bytes()].concat(),
-            Output::Names if self.found > 0 => [&self.input.label()[..], b"\n"].concat(),
+            Output::Count => [&self.prefix[..], format!("{found}\n").as_bytes()].concat(),
+            Output::Names if found > 0 => [&self.job.segment.input().label()[..], b"\n"].concat(),
             _ => return None,
         };
         Some(Chunk {
             bytes,
-            matched: self.found > 0,
+            matched: found > 0,
         })
     }
 }
@@ -155,27 +224,22 @@ impl Iterator for Matches {
         if self.finished || limit == 0 || self.stop.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.opened {
-            self.opened = true;
-            match self.input.open() {
-                Ok(reader) => {
-                    let live = matches!(self.input, Input::Stdin);
-                    self.blocks = Some(Blocks::new(reader, live, Arc::clone(&self.stop)));
-                }
-                Err(error) => {
-                    self.finished = true;
-                    return Some(Err(self.error(&error)));
-                }
+        if !self.opened && !self.answered() {
+            if let Some(message) = self.open() {
+                return Some(Err(message));
             }
         }
-        if self.found < limit {
-            match self.blocks.as_mut()?.next() {
+        if self.found < limit && !self.answered() {
+            match self.blocks.as_mut().and_then(Iterator::next) {
                 Some(Ok(block)) => {
                     let number = self.options.line_numbers.then_some(self.line);
                     let lines = (self.options.output == Output::Lines)
                         .then_some((&self.prefix[..], number));
                     let (bytes, found) = self.pattern.scan(&block, limit - self.found, lines);
                     self.found += found;
+                    if let Some(tally) = &self.job.tally {
+                        tally.found.fetch_add(found, Ordering::AcqRel);
+                    }
                     if number.is_some() {
                         self.line += newlines(&block);
                     }
@@ -199,6 +263,34 @@ impl Iterator for Matches {
         }
         self.summary().map(Ok)
     }
+}
+
+/// Large plain files become several jobs, unless the options rule that out.
+fn jobs(inputs: Vec<Input>, options: Options) -> Vec<Job> {
+    let size = if options.may_split() {
+        SEGMENT
+    } else {
+        u64::MAX
+    };
+    let mut tally = None;
+    split(inputs, size)
+        .into_iter()
+        .map(|segment| {
+            if segment.is_first() {
+                tally = (segment.parts() > 1).then(|| {
+                    Arc::new(Tally {
+                        left: AtomicUsize::new(segment.parts()),
+                        found: AtomicU64::new(0),
+                        unreadable: AtomicBool::new(false),
+                    })
+                });
+            }
+            Job {
+                segment,
+                tally: tally.clone(),
+            }
+        })
+        .collect()
 }
 
 impl Search {
@@ -284,23 +376,24 @@ impl Search {
             .into_iter()
             .filter(|i| !matches!(i, Input::Stdin) || !std::mem::replace(&mut seen_stdin, true))
             .collect();
-        let lanes = lanes.min(inputs.len());
+        let jobs = jobs(inputs, options);
+        let lanes = lanes.min(jobs.len());
         let stop = Arc::clone(&report.stop);
-        let open = move |input: Input| {
+        let open = move |job: Job| {
             let mut prefix = Vec::new();
             if named && !options.no_names {
-                prefix = input.label();
+                prefix = job.segment.input().label();
                 prefix.push(b':');
             }
             Matches {
-                input,
+                job,
                 opened: false,
                 blocks: None,
                 options,
                 line: 1,
                 found: 0,
                 finished: false,
-                // A clone per input, so lanes do not contend for one.
+                // A clone per job, so lanes do not contend for one.
                 pattern: pattern.clone(),
                 prefix,
                 stop: Arc::clone(&stop),
@@ -308,7 +401,7 @@ impl Search {
         };
         // `-q` prints nothing, so any order will do and the first match ends it.
         if unordered || options.output == Output::Quiet {
-            stream(inputs)
+            stream(jobs)
                 .flat_pipe_n(lanes, move |input| {
                     open(input)
                         .filter(|item| !matches!(item, Ok(c) if c.bytes.is_empty() && !c.matched))
@@ -330,7 +423,7 @@ impl Search {
                 });
         } else {
             let stop = Arc::clone(&report.stop);
-            write_in_order(inputs, lanes, budget, stop, open, stdout, |done| {
+            write_in_order(jobs, lanes, budget, stop, open, stdout, |done| {
                 report.finished(done);
             });
         }

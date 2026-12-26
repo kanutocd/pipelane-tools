@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `pl-stat` reads a large plain file on several lanes.
+- `pl-grep` does too, except with `-n` or `-m`.
 
 - `pl-grep` searches whole blocks instead of one line at a time, which is faster.
 - Prebuilt binaries for Linux, macOS and Windows, a Homebrew formula and a Scoop manifest.

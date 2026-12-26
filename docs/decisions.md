@@ -220,3 +220,18 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - Segments of a file share one handle, opened when the first of them is read. Opening the path once per segment would mix two files if a log were rotated during the run. This also means only files being read are held open.
 - A file that shrinks during the run gives empty segments. One that grows is read to its end by the last segment, as 0.1 does.
 - Unlike 0.1, a read error in one segment does not stop the other segments of that file. It is still reported, and the exit status is 2.
+
+## 2026-12-25: why ordered `pl-grep` scales poorly on frequent matches
+
+Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
+
+- Ordered took 0.81 s, `--unordered` 0.46 s.
+- Most of the gap is spilling: with `--buffer-mem 256M`, ordered took 0.58 s, and with 1G, 0.55 s. Peak memory rose from 101 MiB to 295 and 390 MiB.
+- Spilling to `/dev/shm` took 0.76 s, so disk speed is not the main cost.
+- The rest may be lanes waiting their turn: 3.1 cores in use at 256M against 3.7 unordered. Not confirmed; `perf` only samples time on the CPU.
+- The default budget stays at 64M. Segments of 8 MiB should keep buffered output small, which Phase 9 has to confirm.
+
+## 2026-12-25: `pl-grep` on segments
+
+- `-n` and `-m` do not split in 0.2. Numbering in the writer would add per-line work to the one serial step.
+- `-c` and `-l` share a tally between the segments of a file, and the last to finish prints the line. With `-l`, the others stop reading once one has a match.

@@ -21,6 +21,12 @@ pub enum Input {
     File(PathBuf),
 }
 
+impl AsRef<Input> for Input {
+    fn as_ref(&self) -> &Input {
+        self
+    }
+}
+
 impl Input {
     /// The name printed before matches and in errors.
     pub fn label(&self) -> Vec<u8> {

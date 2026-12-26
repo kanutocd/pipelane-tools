@@ -42,15 +42,16 @@ struct Done {
 ///
 /// Stdin is not read until it is next in line. A line read earlier would stay
 /// buffered for as long as the following read blocks.
-pub fn write_in_order<C, W>(
-    inputs: Vec<Input>,
+pub fn write_in_order<I, C, W>(
+    inputs: Vec<I>,
     lanes: usize,
     budget: Arc<Budget>,
     stop: Arc<AtomicBool>,
-    open: impl Fn(Input) -> C + Send + Sync + 'static,
+    open: impl Fn(I) -> C + Send + Sync + 'static,
     out: impl Fn() -> W + Send + Sync + 'static,
     mut finished: impl FnMut(Finished),
 ) where
+    I: AsRef<Input> + Send + 'static,
     C: Iterator<Item = Result<Chunk, String>>,
     W: Write,
 {
@@ -59,9 +60,9 @@ pub fn write_in_order<C, W>(
     let turn = Arc::new(AtomicUsize::new(0));
     let out = Arc::new(out);
     let (lane_turn, lane_out) = (Arc::clone(&turn), Arc::clone(&out));
-    let indexed: Vec<(usize, Input)> = inputs.into_iter().enumerate().collect();
+    let indexed: Vec<(usize, I)> = inputs.into_iter().enumerate().collect();
     stream(indexed)
-        .pipe_ordered_n(lanes, move |(index, input): (usize, Input)| {
+        .pipe_ordered_n(lanes, move |(index, input): (usize, I)| {
             let mut done = Done {
                 index,
                 buffer: Buffer::new(Arc::clone(&budget)),
@@ -69,7 +70,7 @@ pub fn write_in_order<C, W>(
                 problems: Vec::new(),
                 fatal: None,
             };
-            if matches!(input, Input::Stdin) {
+            if matches!(input.as_ref(), Input::Stdin) {
                 while lane_turn.load(Ordering::Acquire) != index && !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(2));
                 }

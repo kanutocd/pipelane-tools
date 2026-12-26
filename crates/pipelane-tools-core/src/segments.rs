@@ -26,12 +26,30 @@ pub struct Segment {
     shared: Arc<Shared>,
     /// The first byte and, except in the last segment, the end.
     range: Option<(u64, Option<u64>)>,
+    /// How many segments the input is cut into.
+    parts: usize,
+}
+
+impl AsRef<Input> for Segment {
+    fn as_ref(&self) -> &Input {
+        self.input()
+    }
 }
 
 impl Segment {
     /// The input this is all or part of.
     pub fn input(&self) -> &Input {
         &self.shared.input
+    }
+
+    /// How many segments the input is cut into. They follow one another.
+    pub fn parts(&self) -> usize {
+        self.parts
+    }
+
+    /// Whether this is the start of its input.
+    pub fn is_first(&self) -> bool {
+        self.range.is_none_or(|(start, _)| start == 0)
     }
 
     /// Whether this is a part of a file.
@@ -80,6 +98,7 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
             segments.push(Segment {
                 shared,
                 range: None,
+                parts: 1,
             });
             continue;
         };
@@ -89,6 +108,7 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
             segments.push(Segment {
                 shared: Arc::clone(&shared),
                 range: Some((index * size, end)),
+                parts: usize::try_from(count).unwrap_or(usize::MAX),
             });
         }
     }
