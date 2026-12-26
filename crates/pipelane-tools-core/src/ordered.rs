@@ -6,8 +6,53 @@ use crate::spill::{Budget, Buffer};
 use pipelane::stream;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
+
+/// The index of the input that may write directly. Only the writer moves it,
+/// after writing everything before, so there is never a second writer.
+#[derive(Default)]
+struct Turn {
+    next: AtomicUsize,
+    lock: Mutex<()>,
+    moved: Condvar,
+}
+
+impl Turn {
+    fn get(&self) -> usize {
+        self.next.load(Ordering::Acquire)
+    }
+
+    fn set(&self, next: usize) {
+        self.next.store(next, Ordering::Release);
+        self.wake();
+    }
+
+    /// Has waiting lanes look again.
+    fn wake(&self) {
+        // Held by a lane from its check until it sleeps, so none misses this.
+        drop(self.lock.lock().unwrap_or_else(PoisonError::into_inner));
+        self.moved.notify_all();
+    }
+
+    /// Sleeps while `held_back` says so and the run goes on. A lane that waits
+    /// by polling instead costs a millisecond an input, which is most of the
+    /// time when the inputs are many small files.
+    fn wait_while(&self, held_back: impl Fn(usize) -> bool, stop: &AtomicBool) {
+        if !held_back(self.get()) {
+            return;
+        }
+        let mut guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        while held_back(self.get()) && !stop.load(Ordering::Relaxed) {
+            // The limit is for a `stop` set without a wake.
+            guard = self
+                .moved
+                .wait_timeout(guard, Duration::from_millis(10))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
 
 /// Output made from part of an input, ending on a line boundary unless it is
 /// the input's last or part of a split line. It can be empty.
@@ -59,9 +104,7 @@ pub fn write_in_order<I, C, W>(
     C: Iterator<Item = Result<Chunk, String>>,
     W: Write,
 {
-    // The index of the input that may write directly. Only this thread moves
-    // it, after writing everything before, so there is never a second writer.
-    let turn = Arc::new(AtomicUsize::new(0));
+    let turn = Arc::new(Turn::default());
     // Every lane can have an input in hand, with two to spare for uneven ones.
     let lead = lanes.saturating_add(2);
     let out = Arc::new(out);
@@ -78,9 +121,7 @@ pub fn write_in_order<I, C, W>(
                     index >= turn.saturating_add(lead)
                 }
             };
-            while held_back(lane_turn.load(Ordering::Acquire)) && !stop.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            lane_turn.wait_while(held_back, &stop);
             let mut done = Done {
                 index,
                 buffer: Buffer::new(Arc::clone(&budget)),
@@ -99,7 +140,7 @@ pub fn write_in_order<I, C, W>(
                         continue;
                     }
                 };
-                let result = if lane_turn.load(Ordering::Acquire) == index {
+                let result = if lane_turn.get() == index {
                     let mut out = lane_out();
                     done.buffer
                         .drain_to(&mut out)
@@ -124,7 +165,7 @@ pub fn write_in_order<I, C, W>(
             // After an error, later results are dropped unwritten. The stop
             // flag alone does not say so: a lane may have set it for an input
             // whose result is still to come.
-            if turn.load(Ordering::Relaxed) != done.index {
+            if turn.get() != done.index {
                 return;
             }
             let written = match done.fatal.take() {
@@ -141,10 +182,11 @@ pub fn write_in_order<I, C, W>(
                 written,
             });
             if ok {
-                turn.store(done.index + 1, Ordering::Release);
+                turn.set(done.index + 1);
             } else {
                 // The turn will not move again, so release any lane waiting.
                 writer_stop.store(true, Ordering::Relaxed);
+                turn.wake();
             }
         });
 }
@@ -166,6 +208,26 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    /// Lanes held back are woken when the writer moves on, not found by polling.
+    #[test]
+    fn many_small_inputs_do_not_wait_on_a_timer() {
+        let inputs: Vec<Input> = (0..20_000)
+            .map(|i| Input::File(i.to_string().into()))
+            .collect();
+        let started = std::time::Instant::now();
+        write_in_order(
+            inputs,
+            1,
+            Arc::new(Budget::new(u64::MAX, std::env::temp_dir())),
+            Arc::new(AtomicBool::new(false)),
+            |_: Input| std::iter::empty(),
+            io::sink,
+            |_| {},
+        );
+        // Polling took over five seconds here.
+        assert!(started.elapsed() < Duration::from_secs(4));
     }
 
     /// What lanes finish ahead of the writer waits in the buffers, so an output
