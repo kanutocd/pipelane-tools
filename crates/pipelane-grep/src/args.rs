@@ -12,6 +12,7 @@ Usage: pl-grep [OPTIONS] PATTERN [FILE...]
 Search plain and gzip files for a regular expression (Rust `regex` syntax).
 With no FILE, or when FILE is -, read standard input.
 
+  -r, --recursive      search directories; with no FILE, the current one
   -i                   ignore case
   -F                   PATTERN is a fixed string, not a regular expression
   -n                   print line numbers
@@ -38,6 +39,9 @@ pub struct Args {
     pub fixed: bool,
     pub options: Options,
     pub inputs: Vec<Input>,
+    pub recursive: bool,
+    /// The only input is a `.` that was not typed.
+    pub implicit: bool,
     pub lanes: Option<usize>,
     pub unordered: bool,
     pub rotated: bool,
@@ -65,6 +69,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             no_names: false,
         },
         inputs: Vec::new(),
+        recursive: false,
+        implicit: false,
         lanes: None,
         unordered: false,
         rotated: false,
@@ -92,6 +98,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     "--jobs" => parsed.lanes = Some(jobs(&value()?)?),
                     "--buffer-mem" => parsed.buffer_mem = size(&value()?)?,
                     "--spill-dir" => parsed.spill_dir = Some(value()?.into()),
+                    "--recursive" if attached.is_none() => parsed.recursive = true,
                     "--unordered" if attached.is_none() => parsed.unordered = true,
                     "--rotated" if attached.is_none() => parsed.rotated = true,
                     "--help" if attached.is_none() => return Ok(Command::Help),
@@ -104,6 +111,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     let rest = &text[at + flag.len_utf8()..];
                     let attached = (!rest.is_empty()).then_some(rest);
                     match flag {
+                        'r' => parsed.recursive = true,
                         'i' => parsed.ignore_case = true,
                         'F' => parsed.fixed = true,
                         'n' => parsed.options.line_numbers = true,
@@ -144,7 +152,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     };
     parsed.pattern = pattern.ok_or("no pattern given")?;
     if parsed.inputs.is_empty() {
-        parsed.inputs.push(Input::Stdin);
+        parsed.implicit = parsed.recursive;
+        parsed.inputs.push(if parsed.recursive {
+            Input::File(".".into())
+        } else {
+            Input::Stdin
+        });
     }
     Ok(Command::Search(parsed))
 }

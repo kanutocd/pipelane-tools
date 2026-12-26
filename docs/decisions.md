@@ -254,3 +254,15 @@ Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
 - `-r` for all three tools, kept small: no ignore rules or file type filters. The aim is log trees, not source trees.
 - `pl-grep` comes first (Phase 10), then the other two and the release (Phase 11).
 - On a 76 GB project tree on one machine, `rg --files` took 0.43 s, so the walk is finished before the search in the first version. This is one cached tree, not a general result.
+
+## 2026-12-26: `pl-grep -r`, as built
+
+- With no file argument, `-r` searches the current directory, as `grep -r` does, and prints paths without `./`.
+- `walkdir` 2.5 rather than `ignore`: nothing of `ignore`'s rules is wanted. `same-file` finds the output file.
+- A walked file that is also standard output is reported and left out, so that `pl-grep -r x . > out` ends.
+- A file is binary if a NUL byte is in its first 32 KiB, after decompression. This also skips UTF-16 logs.
+- One CPU, 70,000 small files, cached: first output after 0.12 to 0.16 s (`grep -r` 0.20 s), so the walk is finished before the search. Totals: `grep -r` 0.33 s, `-j1` 1.05 s, `-j4` 1.55 s, `-j4 --unordered` 0.75 s. Not measured on more CPUs or with a cold cache.
+
+## 2026-12-26: held-back lanes are woken, not polling
+
+The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most files. With 70,000 named files, `-j1` took 23.6 s ordered and 0.68 s unordered.

@@ -9,9 +9,10 @@ pl-grep 'status=(500|502)' app.log*            # files in the order given
 pl-grep --rotated ' 500 ' access.log*          # oldest first
 pl-grep --unordered timeout app.log* | head    # lines as they are found
 pl-grep -ic error app.log*                     # matches per file, ignoring case
+pl-grep -r error /var/log                      # every text file under a directory
 ```
 
-Options: `-i`, `-F`, `-n`, `-c`, `-l`, `-m`, `-q`, `-h` and `-j`.
+Options: `-i`, `-F`, `-n`, `-c`, `-l`, `-m`, `-q`, `-h`, `-r` and `-j`.
 
 ## Compared with zgrep
 

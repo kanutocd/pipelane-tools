@@ -8,7 +8,7 @@ use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
 use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::segments::{split, Segment, SEGMENT};
 use pipelane_tools_core::spill::Budget;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -125,8 +125,9 @@ struct Tally {
     /// which is all the output the file then has, so it is in place.
     left: AtomicUsize,
     found: AtomicU64,
-    /// The file could not be opened, which one segment reports.
-    unreadable: AtomicBool,
+    /// No count or name is due: the file is binary, or could not be opened,
+    /// which one segment reports.
+    silent: AtomicBool,
 }
 
 /// A segment on its way to a lane.
@@ -170,17 +171,42 @@ impl Matches {
             && (self.job.tally.as_ref()).is_some_and(|t| t.found.load(Ordering::Acquire) > 0)
     }
 
+    /// Leaves the whole input unsearched and unmentioned.
+    fn skip(&mut self) {
+        self.finished = true;
+        if let Some(tally) = &self.job.tally {
+            tally.silent.store(true, Ordering::Release);
+        }
+    }
+
+    /// The reader, or `None` for a binary file found by a walk. The segments of
+    /// a split file each look at its start, and so agree.
+    fn reader(&self) -> io::Result<Option<Box<dyn Read + Send>>> {
+        let segment = &self.job.segment;
+        if let input @ Input::Walked(_) = segment.input() {
+            let text = input.open_text()?;
+            if text.is_none() || !segment.is_split() {
+                return Ok(text);
+            }
+        }
+        segment.open().map(Some)
+    }
+
     fn open(&mut self) -> Option<String> {
         self.opened = true;
-        match self.job.segment.open() {
-            Ok(reader) => {
+        match self.reader() {
+            Ok(None) => {
+                self.skip();
+                None
+            }
+            Ok(Some(reader)) => {
                 let live = matches!(self.job.segment.input(), Input::Stdin);
                 self.blocks = Some(Blocks::new(reader, live, Arc::clone(&self.stop)));
                 None
             }
             Err(error) => {
                 if let Some(tally) = &self.job.tally {
-                    if tally.unreadable.swap(true, Ordering::AcqRel) {
+                    if tally.silent.swap(true, Ordering::AcqRel) {
                         return None;
                     }
                 } else {
@@ -197,7 +223,7 @@ impl Matches {
             None => self.found,
             Some(tally) => {
                 let last = tally.left.fetch_sub(1, Ordering::AcqRel) == 1;
-                if !last || tally.unreadable.load(Ordering::Acquire) {
+                if !last || tally.silent.load(Ordering::Acquire) {
                     return None;
                 }
                 tally.found.load(Ordering::Acquire)
@@ -227,6 +253,9 @@ impl Iterator for Matches {
         if !self.opened && !self.answered() {
             if let Some(message) = self.open() {
                 return Some(Err(message));
+            }
+            if self.finished {
+                return None;
             }
         }
         if self.found < limit && !self.answered() {
@@ -281,7 +310,7 @@ fn jobs(inputs: Vec<Input>, options: Options) -> Vec<Job> {
                     Arc::new(Tally {
                         left: AtomicUsize::new(segment.parts()),
                         found: AtomicU64::new(0),
-                        unreadable: AtomicBool::new(false),
+                        silent: AtomicBool::new(false),
                     })
                 });
             }
@@ -295,13 +324,17 @@ fn jobs(inputs: Vec<Input>, options: Options) -> Vec<Job> {
 
 impl Search {
     /// Searches every input and returns the exit status.
-    pub fn run(self, inputs: Vec<Input>, unordered: bool) -> u8 {
+    /// `problems` are what was already found wrong with the arguments.
+    pub fn run(self, inputs: Vec<Input>, unordered: bool, problems: &[String]) -> u8 {
         let mut report = Report {
             stop: Arc::default(),
             failed: false,
             matched: false,
             exit_on_stop: inputs.iter().any(|i| matches!(i, Input::Stdin)),
         };
+        for problem in problems {
+            report.problem(problem);
+        }
         // Lanes that share stdin read ahead of each other, so a search that must
         // stop at a match reads it in one lane, like a file.
         if matches!(inputs[..], [Input::Stdin]) && !self.options.stops_early() {
@@ -369,7 +402,12 @@ impl Search {
             budget,
             options,
         } = self;
-        let named = inputs.len() > 1;
+        // A file found in a directory is named even if it is the only one.
+        let named = inputs.len() > 1 || inputs.iter().any(|i| matches!(i, Input::Walked(_)));
+        // A directory can be empty.
+        if inputs.is_empty() {
+            return;
+        }
         // Only the first `-` reads stdin: lanes must not share it.
         let mut seen_stdin = false;
         let inputs: Vec<Input> = inputs

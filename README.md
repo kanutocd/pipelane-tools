@@ -33,6 +33,7 @@ pl-grep 'status=(500|502)' app.log*            # files in the order given
 pl-grep --rotated ' 500 ' access.log*          # oldest first
 pl-grep --unordered timeout app.log* | head    # lines as they are found
 pl-grep -ic error app.log*                     # matches per file, ignoring case
+pl-grep -r error /var/log                      # every text file under a directory (0.3)
 ```
 
 `pl-grep --help` lists the options. It differs from `zgrep -E` in these ways:

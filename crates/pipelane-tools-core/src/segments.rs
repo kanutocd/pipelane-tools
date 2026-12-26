@@ -60,7 +60,9 @@ impl Segment {
     /// A reader of the lines of this segment. A whole input is decompressed if
     /// it starts like gzip.
     pub fn open(&self) -> io::Result<Box<dyn Read + Send>> {
-        let (Some((start, end)), Input::File(path)) = (self.range, &self.shared.input) else {
+        let (Some((start, end)), Input::File(path) | Input::Walked(path)) =
+            (self.range, &self.shared.input)
+        else {
             return self.shared.input.open();
         };
         if self.shared.file.get().is_none() {
@@ -87,7 +89,7 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
     let mut segments = Vec::new();
     for input in inputs {
         let length = match &input {
-            Input::File(path) => splittable(path, size),
+            Input::File(path) | Input::Walked(path) => splittable(path, size),
             Input::Stdin => None,
         };
         let shared = Arc::new(Shared {

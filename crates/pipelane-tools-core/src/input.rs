@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 
+/// Bytes looked at to tell whether a file is binary.
+const SNIFF: u64 = 32 * 1024;
 /// Bytes asked of each read, and the usual size of a block.
 const CHUNK: usize = 64 * 1024;
 /// A longer line is skipped and reported, unless the caller has it split.
@@ -19,6 +21,8 @@ pub enum Input {
     Stdin,
     /// A file, by path.
     File(PathBuf),
+    /// A file found by walking a directory, rather than named.
+    Walked(PathBuf),
 }
 
 impl AsRef<Input> for Input {
@@ -32,7 +36,7 @@ impl Input {
     pub fn label(&self) -> Vec<u8> {
         match self {
             Self::Stdin => b"(standard input)".to_vec(),
-            Self::File(path) => path.as_os_str().as_encoded_bytes().to_vec(),
+            Self::File(path) | Self::Walked(path) => path.as_os_str().as_encoded_bytes().to_vec(),
         }
     }
 
@@ -40,8 +44,22 @@ impl Input {
     pub fn open(&self) -> io::Result<Box<dyn Read + Send>> {
         match self {
             Self::Stdin => decode(io::stdin()),
-            Self::File(path) => decode(File::open(path)?),
+            Self::File(path) | Self::Walked(path) => decode(File::open(path)?),
         }
+    }
+
+    /// Opens the input unless it looks binary: a NUL byte near the start, after
+    /// decompression.
+    pub fn open_text(&self) -> io::Result<Option<Box<dyn Read + Send>>> {
+        let mut reader = self.open()?;
+        let mut head = Vec::new();
+        let sniffed = Read::by_ref(&mut reader).take(SNIFF).read_to_end(&mut head);
+        if sniffed.is_err() {
+            // Read it from the start, so the error is met where it is reported.
+            return self.open().map(Some);
+        }
+        Ok((!head.contains(&0))
+            .then(|| Box::new(io::Cursor::new(head).chain(reader)) as Box<dyn Read + Send>))
     }
 }
 
@@ -86,7 +104,7 @@ pub fn expand_wildcards(inputs: &mut Vec<Input>) {
                     .and_then(|p| glob::glob_with(&literal_brackets(p), options).ok())
                     .map(|paths| paths.filter_map(Result::ok).collect::<Vec<_>>())
                     .unwrap_or_default(),
-                Input::Stdin => Vec::new(),
+                Input::Stdin | Input::Walked(_) => Vec::new(),
             };
             if matches.is_empty() {
                 vec![input]

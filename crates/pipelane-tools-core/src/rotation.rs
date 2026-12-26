@@ -6,6 +6,7 @@
 
 use crate::input::Input;
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Where a file sorts inside its family. The variant order is the sort order.
@@ -19,21 +20,17 @@ enum Age {
 
 /// Sorts in place. The sort is stable, so equal ages keep the given order.
 pub fn sort(inputs: &mut Vec<Input>) {
-    let mut families: Vec<(Option<PathBuf>, Vec<u8>)> = Vec::new();
+    // Numbered as first seen. A walk can bring many thousands.
+    let mut families: HashMap<(Option<PathBuf>, Vec<u8>), usize> = HashMap::new();
     let mut keyed: Vec<((usize, Age), Input)> = std::mem::take(inputs)
         .into_iter()
         .map(|input| {
             let (family, age) = match &input {
                 Input::Stdin => ((None, Vec::new()), Age::Live),
-                Input::File(path) => parse(path),
+                Input::File(path) | Input::Walked(path) => parse(path),
             };
-            let number = families
-                .iter()
-                .position(|f| *f == family)
-                .unwrap_or_else(|| {
-                    families.push(family);
-                    families.len() - 1
-                });
+            let next = families.len();
+            let number = *families.entry(family).or_insert(next);
             ((number, age), input)
         })
         .collect();

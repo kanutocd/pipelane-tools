@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `pl-grep -r` searches directories, skipping binary files.
+- Fixed: ordered output was very slow over many small files (since 0.2.0).
+
 ## 0.2.0 - 2026-12-26
 
 Large plain files, and prebuilt binaries.

@@ -10,6 +10,7 @@ pub mod output;
 pub mod rotation;
 pub mod segments;
 pub mod spill;
+pub mod walk;
 
 /// Exit status for usage and runtime errors.
 pub const EXIT_ERROR: u8 = 2;
