@@ -1,5 +1,7 @@
 # pipelane-tools
 
+[![Crates.io](https://img.shields.io/crates/v/pipelane-cat?label=pl-cat&logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-cat) [![Crates.io](https://img.shields.io/crates/v/pipelane-grep?label=pl-grep&logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-grep) [![Crates.io](https://img.shields.io/crates/v/pipelane-stat?label=pl-stat&logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-stat) [![MSRV](https://img.shields.io/crates/msrv/pipelane-grep?logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-grep) [![docs.rs](https://img.shields.io/docsrs/pipelane-tools-core?logo=rust&color=B7410E&logoColor=orange)](https://docs.rs/pipelane-tools-core) [![CI](https://img.shields.io/github/actions/workflow/status/kanutocd/pipelane-tools/ci.yml?logo=github&label=CI)](https://github.com/kanutocd/pipelane-tools/actions/workflows/ci.yml) [![GitHub License](https://img.shields.io/github/license/kanutocd/pipelane-tools?logoColor=white&logo=opensourceinitiative)](LICENSE)
+
 Parallel grep, zcat and stats for rotated gzip logs.
 
 Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.78 s where a `zgrep` loop took 4.97 s, and still printed matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo.
@@ -95,6 +97,22 @@ On Windows, the tools expand `*` and `?` in file arguments themselves. On a Wind
 `python3 scripts/bench.py` compares the tools with `zgrep`, `rg -z`, `zcat` and `angle-grinder`, and checks their output. The `Bench` workflow runs it on GitHub.
 
 Each figure is seconds on a GitHub `ubuntu-24.04` runner with 4 CPUs: the median of 5, of JSON log lines that fit in memory and are already cached. Rare and frequent matches are about 0.1% and 70% of lines.
+
+### At a glance
+
+How `pl-cat`, `pl-grep` and `pl-stat` did against the tool usually used for the job, on 4 CPUs. A range covers the cases in the tables below.
+
+| Job | Compared with | The `pl-` tool was |
+|---|---|---|
+| Search 16 gzip files, in file order | `zgrep` loop | **2.6–6.4× faster** |
+| Search 16 gzip files, in file order | `rg -z --sort path` | **2.6–6.3× faster** |
+| Search 16 gzip files, any order | `rg -z` | **1.8–2.4× faster** |
+| Decompress 16 gzip files, in order | `zcat -f` | **2.9–4.6× faster** |
+| Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **17–22× faster** |
+| Search 16 plain files, in file order | `rg --sort path` | **1.7–2.2× faster** |
+| Search 16 plain files, any order | `rg` | 1.2–1.3× slower |
+| Search one plain file, rare literal | `rg` | level (0.28 s and 0.29 s) |
+| Search one plain file, frequent literal or regex | `rg` | **2.0–2.1× faster** |
 
 ### Gzip files
 

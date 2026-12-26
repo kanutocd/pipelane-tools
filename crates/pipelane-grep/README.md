@@ -1,5 +1,7 @@
 # pipelane-grep
 
+[![Crates.io](https://img.shields.io/crates/v/pipelane-grep?label=pipelane-grep&logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-grep) [![MSRV](https://img.shields.io/crates/msrv/pipelane-grep?logo=rust&logoColor=orange&color=B7410E)](https://crates.io/crates/pipelane-grep) [![CI](https://img.shields.io/github/actions/workflow/status/kanutocd/pipelane-tools/ci.yml?logo=github&label=CI)](https://github.com/kanutocd/pipelane-tools/actions/workflows/ci.yml) [![GitHub License](https://img.shields.io/github/license/kanutocd/pipelane-tools?logoColor=white&logo=opensourceinitiative)](https://github.com/kanutocd/pipelane-tools/blob/main/LICENSE)
+
 `pl-grep` is a parallel grep for many plain and gzip files, such as rotated logs. It searches several files at once and still prints matches in the order of the files.
 
 ```sh
@@ -17,7 +19,7 @@ Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), 
 
 ## Speed
 
-On 4 CPUs with 16 gzip files of equal size (1 GiB of text), searching for a rare string took 0.83 s, against 4.47 s for a `zgrep` loop. On uncompressed text, `ripgrep` is usually faster. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the method and all results.
+On 4 CPUs with 16 gzip files of equal size (1 GiB of text), searching for a rare string was **6.4× faster** than a `zgrep` loop (0.78 s against 4.97 s). On one 4 GiB plain file, `pl-grep` was level with `ripgrep` for a rare string and about 2× faster for frequent matches and a regular expression. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the method and all results.
 
 ## Install
 
