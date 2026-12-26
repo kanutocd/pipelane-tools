@@ -49,6 +49,7 @@ pl-stat 'count, avg(ms), p95(ms) by path' access.jsonl
 pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
 ```
 
+- Lanes share a large plain file that is named as an argument. A gzip file is read by one lane.
 - `count` alone counts any lines. Fields need JSON Lines, and `a.b` reads nested objects.
 - A line that is not JSON, or lacks a field or has the wrong type in one, is left out of every aggregate. The number left out goes to stderr.
 - `pNN` is within 1% of the nearest-rank value.

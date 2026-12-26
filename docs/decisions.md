@@ -213,3 +213,10 @@ Under `-lc`, BSD `grep` prints a count before each name. `pl-grep` prints only t
 - `\A`, `\z`, `(?-m)` anchors and `(?R)` anchors are matched line by line.
 - One CPU, 512 MiB of JSON lines, `-j1`, seconds before and after: rare literal 0.63 and 0.14, frequent literal 1.14 and 1.01, regular expression 1.02 and 0.44, `-i` 1.27 and 0.54, pattern with no literal 0.69 and 0.29, `-c` frequent 0.65 and 0.41.
 - `memchr`, `regex-automata` and `regex-syntax` become direct dependencies of `pipelane-grep`, at the versions `regex` already locked.
+
+## 2026-12-25: segments, as built
+
+- A segment is 8 MiB. On one CPU over 512 MiB of JSON Lines, `pl-stat` took about 2% longer with segments, which is close to the noise. The size has not been tuned on more CPUs.
+- Segments of a file share one handle, opened when the first of them is read. Opening the path once per segment would mix two files if a log were rotated during the run. This also means only files being read are held open.
+- A file that shrinks during the run gives empty segments. One that grows is read to its end by the last segment, as 0.1 does.
+- Unlike 0.1, a read error in one segment does not stop the other segments of that file. It is still reported, and the exit status is 2.

@@ -8,6 +8,7 @@ pub mod input;
 pub mod ordered;
 pub mod output;
 pub mod rotation;
+pub mod segments;
 pub mod spill;
 
 /// Exit status for usage and runtime errors.
