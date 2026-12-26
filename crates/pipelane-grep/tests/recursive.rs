@@ -3,7 +3,9 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{pl_grep, sorted_lines, write};
+#[cfg(unix)]
+use common::sorted_lines;
+use common::{pl_grep, write};
 use std::io;
 use std::path::Path;
 use std::process::Output;
