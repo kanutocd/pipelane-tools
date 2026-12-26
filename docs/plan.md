@@ -135,7 +135,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 6: prebuilt binaries
 - [X] Phase 7: `pl-grep` matching loop
 - [X] Phase 8: segments, and `pl-stat` on large files
-- [ ] Phase 9: `pl-grep` on large files, then release 0.2
+- [X] Phase 9: `pl-grep` on large files, then release 0.2
 - [ ] Phase 10: directory walk, and `pl-grep -r`
 - [ ] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 
@@ -152,9 +152,9 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 6. Binaries          | Release archives, Homebrew tap, Scoop bucket | A `v*` tag drafts a release; each tool installs from it and runs                             |
 | 7. Matching loop     | `pl-grep` searches blocks, not single lines  | Same output as line-by-line matching; single-lane time measured before and after             |
 | 8. Segments          | Splitting in core; `pl-stat` uses it         | Same results as 0.1; one large plain file gets faster with more lanes                        |
-| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                           |
-| 10. Directory walk   | Walk in core; `pl-grep -r`                   | Same lines as `grep -r` on text files; stable order; time to first output measured     |
-| 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                      |
+| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                                 |
+| 10. Directory walk   | Walk in core; `pl-grep -r`                   | Same lines as `grep -r` on text files; stable order; time to first output measured           |
+| 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                            |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
