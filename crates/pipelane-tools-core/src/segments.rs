@@ -13,6 +13,10 @@ use std::sync::{Arc, OnceLock};
 /// is computed per segment comes out the same for any `-j`.
 pub const SEGMENT: u64 = 8 << 20;
 
+/// A file of at most this many bytes, as stored, is small enough to be handled
+/// in a group with others.
+const SMALL: u64 = 64 << 10;
+
 /// An input and the file handle that its segments share.
 struct Shared {
     input: Input,
@@ -28,6 +32,8 @@ pub struct Segment {
     range: Option<(u64, Option<u64>)>,
     /// How many segments the input is cut into.
     parts: usize,
+    /// A regular file of no more than `SMALL` bytes.
+    small: bool,
 }
 
 impl AsRef<Input> for Segment {
@@ -45,6 +51,11 @@ impl Segment {
     /// How many segments the input is cut into. They follow one another.
     pub fn parts(&self) -> usize {
         self.parts
+    }
+
+    /// Whether this is a small file, rather than a large or a live input.
+    pub fn is_small(&self) -> bool {
+        self.small
     }
 
     /// Whether this is the start of its input.
@@ -100,8 +111,15 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
     let size = size.max(1);
     let mut segments = Vec::new();
     for input in inputs {
+        let found = match &input {
+            Input::File(path) | Input::Walked(path) => file_length(path),
+            Input::Stdin => None,
+        };
+        let small = found.is_some_and(|length| length <= SMALL);
         let length = match &input {
-            Input::File(path) | Input::Walked(path) => splittable(path, size),
+            Input::File(path) | Input::Walked(path) => {
+                found.filter(|&n| n > size && splittable(path))
+            }
             Input::Stdin => None,
         };
         let shared = Arc::new(Shared {
@@ -113,6 +131,7 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
                 shared,
                 range: None,
                 parts: 1,
+                small,
             });
             continue;
         };
@@ -123,23 +142,28 @@ pub fn split(inputs: Vec<Input>, size: u64) -> Vec<Segment> {
                 shared: Arc::clone(&shared),
                 range: Some((index * size, end)),
                 parts: usize::try_from(count).unwrap_or(usize::MAX),
+                small: false,
             });
         }
     }
     segments
 }
 
-/// The length of a file worth splitting. A file that cannot be read is left
-/// whole, for the lane that opens it to report.
-fn splittable(path: &Path, size: u64) -> Option<u64> {
+/// The length of a regular file. A file that cannot be read has none, and is
+/// left for the lane that opens it to report.
+fn file_length(path: &Path) -> Option<u64> {
     // Asked before opening, as opening a FIFO waits for a writer.
     let metadata = std::fs::metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() <= size {
-        return None;
-    }
+    metadata.is_file().then_some(metadata.len())
+}
+
+/// Whether a file can be cut into ranges: it can be read and is not gzip.
+fn splittable(path: &Path) -> bool {
     let mut magic = [0; 2];
-    File::open(path).ok()?.read_exact(&mut magic).ok()?;
-    (magic != [0x1f, 0x8b]).then_some(metadata.len())
+    File::open(path)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .is_ok()
+        && magic != [0x1f, 0x8b]
 }
 
 /// Reads at a position of its own, so that segments can share a handle.

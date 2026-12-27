@@ -4,7 +4,7 @@
 use crate::matcher::{newlines, Matcher};
 use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
-use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
+use pipelane_tools_core::ordered::{write_in_groups, Chunk, Finished};
 use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::segments::{split, Segment, SEGMENT};
 use pipelane_tools_core::spill::Budget;
@@ -309,6 +309,28 @@ fn jobs(inputs: Vec<Input>, options: Options) -> Vec<Job> {
         .collect()
 }
 
+/// Small files that a lane takes at once. To be fixed once measured; until
+/// then `PL_GROUP` overrides it.
+const GROUP: usize = 16;
+
+/// Puts neighbouring small files together. Every other job stays on its own.
+fn group(jobs: Vec<Job>, size: usize) -> Vec<Vec<Job>> {
+    let mut groups: Vec<Vec<Job>> = Vec::new();
+    for job in jobs {
+        match groups.last_mut() {
+            Some(last)
+                if job.segment.is_small()
+                    && last.len() < size
+                    && last.iter().all(|j| j.segment.is_small()) =>
+            {
+                last.push(job);
+            }
+            _ => groups.push(vec![job]),
+        }
+    }
+    groups
+}
+
 impl Search {
     /// Searches every input and returns the exit status.
     /// `problems` are what was already found wrong with the arguments.
@@ -448,7 +470,13 @@ impl Search {
                 });
         } else {
             let stop = Arc::clone(&report.stop);
-            write_in_order(jobs, lanes, budget, stop, open, stdout, |done| {
+            let size = std::env::var("PL_GROUP")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(GROUP);
+            let groups = group(jobs, size);
+            let lanes = lanes.min(groups.len());
+            write_in_groups(groups, lanes, budget, stop, open, stdout, |done| {
                 report.finished(done);
             });
         }

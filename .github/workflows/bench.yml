@@ -14,6 +14,10 @@ on:
         description: "Published version to compare with; empty for none"
         type: string
         default: "0.2.0"
+      group:
+        description: "Small files a lane takes at once; empty for the default"
+        type: string
+        default: ""
       profile:
         description: "Profile ordered pl-grep instead of benchmarking"
         type: boolean
@@ -62,6 +66,7 @@ jobs:
           BASELINE: ${{ inputs.baseline }}
           PLAIN_ONLY: ${{ inputs.plain_only }}
           SIZE_MB: ${{ inputs.size_mb }}
+          PL_GROUP: ${{ inputs.group }}
         run: |
           options=(--size-mb "$SIZE_MB")
           if [ "$PLAIN_ONLY" = true ]; then options+=(--plain-only); fi
