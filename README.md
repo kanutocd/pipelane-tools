@@ -16,6 +16,21 @@ The tools work like their Unix namesakes and are built on [pipelane](https://git
 | `pl-grep` | Search plain and gzip files                            |
 | `pl-stat` | Summarize lines or JSON Lines                          |
 
+## Directories
+
+With `-r`, all three tools read every file under a directory, hidden ones included, in path order. No `find` or `xargs` is needed.
+
+```sh
+pl-grep -r error /var/log
+pl-stat -r --include '*.jsonl' 'count by path' logs/
+pl-cat -r --rotated logs/ | wc -l
+```
+
+- With no file argument, `-r` reads the current directory.
+- `--include GLOB` keeps only walked files whose name matches, and may be repeated.
+- `pl-grep` and `pl-stat` skip binary files that the walk finds; `pl-cat` copies them.
+- Links met during the walk are not followed. There are no ignore rules: for source trees, use `rg`.
+
 ## pl-cat
 
 ```sh
@@ -33,13 +48,12 @@ pl-grep 'status=(500|502)' app.log*            # files in the order given
 pl-grep --rotated ' 500 ' access.log*          # oldest first
 pl-grep --unordered timeout app.log* | head    # lines as they are found
 pl-grep -ic error app.log*                     # matches per file, ignoring case
-pl-grep -r error /var/log                      # every text file under a directory (0.3)
 ```
 
 `pl-grep --help` lists the options. It differs from `zgrep -E` in these ways:
 
 - Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), which has no back-references, for example.
-- Binary files are printed like text, not summarized as `binary file matches`.
+- A binary file that is named is printed like text, not summarized as `binary file matches`.
 - A large plain file is searched on several lanes, except with `-n` or `-m`.
 - A line longer than 64 MiB is skipped and reported.
 - `-q` with a match exits 0 even if another file failed, as `grep` does.

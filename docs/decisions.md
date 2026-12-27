@@ -266,3 +266,9 @@ Profile on a 4 CPU runner: 1 GiB in 16 plain files, 805 MiB matching, `-j4`.
 ## 2026-12-26: held-back lanes are woken, not polling
 
 The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most files. With 70,000 named files, `-j1` took 23.6 s ordered and 0.68 s unordered.
+
+## 2026-12-27: `-r` for `pl-cat` and `pl-stat`, and `--include`
+
+- With no file argument, `-r` reads the current directory in all three, as decided for `pl-grep`.
+- `--include` uses the `glob` crate that the core already has. It matches the file name, ignores case on Windows only, and may be repeated. Without `-r` it is a usage error, as it would otherwise do nothing.
+- All three leave out a walked file that is also standard output, including `pl-stat`, which writes only at the end.

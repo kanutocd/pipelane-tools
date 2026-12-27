@@ -1,9 +1,42 @@
 //! `-r`: replaces directory arguments with the files under them.
 
 use crate::input::Input;
+use glob::{MatchOptions, Pattern};
 use same_file::Handle;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
+
+/// The names `--include` allows. With none, every name is allowed.
+#[derive(Default)]
+pub struct Include(Vec<Pattern>);
+
+impl Include {
+    /// Adds a glob for file names: `*`, `?` and `[...]`.
+    pub fn add(&mut self, glob: &OsStr) -> Result<(), String> {
+        let text = glob
+            .to_str()
+            .ok_or_else(|| format!("--include {glob:?} is not UTF-8"))?;
+        let pattern = Pattern::new(text).map_err(|e| format!("--include {text:?}: {}", e.msg))?;
+        self.0.push(pattern);
+        Ok(())
+    }
+
+    /// Whether no glob was given.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn allows(&self, name: &OsStr) -> bool {
+        // Windows file names differ in more than case.
+        let options = MatchOptions {
+            case_sensitive: !cfg!(windows),
+            ..MatchOptions::default()
+        };
+        let name = name.to_string_lossy();
+        self.is_empty() || self.0.iter().any(|p| p.matches_with(&name, options))
+    }
+}
 
 /// What the walk found.
 pub struct Walk {
@@ -16,11 +49,12 @@ pub struct Walk {
 /// Lists every regular file under each directory argument. Links met on the way
 /// are not followed; a link that is itself an argument is. Other arguments are
 /// left as they are. With `implicit`, the arguments are a `.` that nobody
-/// typed, and it is left out of the paths.
+/// typed, and it is left out of the paths. Only files that `include` allows are
+/// listed; arguments that are not directories are not filtered.
 ///
 /// A file that is also standard output is not listed: reading it while writing
 /// to it might never end.
-pub fn walk(inputs: Vec<Input>, implicit: bool) -> Walk {
+pub fn walk(inputs: Vec<Input>, implicit: bool, include: &Include) -> Walk {
     let output = Handle::stdout()
         .ok()
         .filter(|out| out.as_file().metadata().is_ok_and(|m| m.is_file()));
@@ -38,7 +72,7 @@ pub fn walk(inputs: Vec<Input>, implicit: bool) -> Walk {
         };
         for entry in WalkDir::new(&root).min_depth(1).sort_by_file_name() {
             match entry {
-                Ok(entry) if entry.file_type().is_file() => {
+                Ok(entry) if entry.file_type().is_file() && include.allows(entry.file_name()) => {
                     let is_output = output.as_ref().is_some_and(|out| same(&entry, out));
                     let path = shown(entry.into_path(), implicit);
                     if is_output {

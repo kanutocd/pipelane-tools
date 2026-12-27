@@ -67,8 +67,8 @@ impl Stat {
         let mut summary = Summary::default();
         let mut problems = Vec::new();
         let mut unopened = None;
-        let reader = match segment.open() {
-            Ok(reader) => Some(blocks(reader, matches!(input, Input::Stdin))),
+        let reader = match segment.open_text() {
+            Ok(reader) => reader.map(|r| blocks(r, matches!(input, Input::Stdin))),
             Err(error) if segment.is_split() => {
                 unopened = Some(problem(input, &error));
                 None

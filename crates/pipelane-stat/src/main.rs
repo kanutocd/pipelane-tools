@@ -7,7 +7,7 @@ mod sketch;
 mod stat;
 mod summary;
 
-use pipelane_tools_core::{args::lanes, input, rotation, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, input, rotation, walk, EXIT_ERROR};
 use stat::report;
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -27,6 +27,15 @@ fn run() -> Result<u8, String> {
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }
+    let mut unsearched = false;
+    if args.recursive {
+        let found = walk::walk(args.inputs, args.implicit, &args.include);
+        args.inputs = found.inputs;
+        for problem in &found.problems {
+            report(problem);
+            unsearched = true;
+        }
+    }
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }
@@ -40,7 +49,11 @@ fn run() -> Result<u8, String> {
         report(&format!("skipped {} lines", summary.skipped));
     }
     let written = print(|out| output::write(out, &expression, &summary, args.json));
-    Ok(if failed { EXIT_ERROR } else { written })
+    Ok(if failed || unsearched {
+        EXIT_ERROR
+    } else {
+        written
+    })
 }
 
 /// Writes to stdout and returns the exit status. A closed pipe is not an error.

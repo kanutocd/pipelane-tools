@@ -144,8 +144,9 @@ pub struct Cat {
 }
 
 impl Cat {
-    /// Prints every input and returns the exit status.
-    pub fn run(self, inputs: Vec<Input>) -> u8 {
+    /// Prints every input and returns the exit status. `problems` are what was
+    /// already found wrong with the arguments.
+    pub fn run(self, inputs: Vec<Input>, problems: &[String]) -> u8 {
         // Only the first `-` reads stdin: lanes must not share it.
         let mut seen_stdin = false;
         let inputs: Vec<Input> = inputs
@@ -157,6 +158,13 @@ impl Cat {
             failed: false,
             exit_on_stop: seen_stdin,
         };
+        for problem in problems {
+            report.problem(problem);
+        }
+        // A directory can be empty.
+        if inputs.is_empty() {
+            return report.status();
+        }
         let lanes = self.lanes.min(inputs.len());
         let several = inputs.len() > 1;
         let unordered = self.unordered;

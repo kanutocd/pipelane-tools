@@ -3,7 +3,7 @@
 mod args;
 mod cat;
 
-use pipelane_tools_core::{args::lanes, input, rotation, spill, EXIT_ERROR};
+use pipelane_tools_core::{args::lanes, input, rotation, spill, walk, EXIT_ERROR};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -19,6 +19,12 @@ fn run() -> Result<u8, String> {
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }
+    let mut problems = Vec::new();
+    if args.recursive {
+        let found = walk::walk(args.inputs, args.implicit, &args.include);
+        args.inputs = found.inputs;
+        problems = found.problems;
+    }
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }
@@ -29,7 +35,7 @@ fn run() -> Result<u8, String> {
         lanes: lanes(args.lanes),
         budget: Arc::new(spill::Budget::new(args.buffer_mem, spill_dir)),
     };
-    Ok(cat.run(args.inputs))
+    Ok(cat.run(args.inputs, &problems))
 }
 
 fn print(text: &str) -> Result<u8, String> {

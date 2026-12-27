@@ -195,3 +195,14 @@ fn an_unreadable_directory_is_reported_and_the_rest_searched() -> io::Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn include_keeps_matching_names_among_walked_files() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    tree(dir.path())?;
+    let got = pl_grep(dir.path(), &["-r", "--include", "*.log", "hit", "logs"])?;
+    assert_eq!(text(&got), "logs/a.log:hit a\nlogs/b/app.log:hit live\n");
+    let bad = pl_grep(dir.path(), &["--include", "*.log", "hit", "logs/a.log"])?;
+    assert_eq!(bad.status.code(), Some(2));
+    Ok(())
+}

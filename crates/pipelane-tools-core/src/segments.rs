@@ -57,6 +57,18 @@ impl Segment {
         self.range.is_some()
     }
 
+    /// Like `open`, but `None` for a binary file found by a walk. The segments
+    /// of a split file each look at its start, and so agree.
+    pub fn open_text(&self) -> io::Result<Option<Box<dyn Read + Send>>> {
+        if let input @ Input::Walked(_) = self.input() {
+            let text = input.open_text()?;
+            if text.is_none() || !self.is_split() {
+                return Ok(text);
+            }
+        }
+        self.open().map(Some)
+    }
+
     /// A reader of the lines of this segment. A whole input is decompressed if
     /// it starts like gzip.
     pub fn open(&self) -> io::Result<Box<dyn Read + Send>> {

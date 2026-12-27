@@ -2,6 +2,7 @@
 
 use pipelane_tools_core::args::{jobs, size, value};
 use pipelane_tools_core::input::Input;
+use pipelane_tools_core::walk::Include;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -11,6 +12,8 @@ Usage: pl-cat [OPTIONS] [FILE...]
 Print plain and gzip files, decompressed. With no FILE, or when FILE is -,
 read standard input.
 
+  -r, --recursive      print the files under directories; with no FILE, the current one
+      --include GLOB   with -r, only files whose name matches; may repeat
   -n                   number the output lines
   -j, --jobs NUM       lanes to read with (default: CPUs)
       --unordered      print lines as they are read
@@ -25,6 +28,10 @@ Exit status: 0 on success, 2 on error.
 
 pub struct Args {
     pub inputs: Vec<Input>,
+    pub recursive: bool,
+    pub include: Include,
+    /// The only input is a `.` that was not typed.
+    pub implicit: bool,
     pub number: bool,
     pub lanes: Option<usize>,
     pub unordered: bool,
@@ -43,6 +50,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     let mut args = args.into_iter();
     let mut parsed = Args {
         inputs: Vec::new(),
+        recursive: false,
+        include: Include::default(),
+        implicit: false,
         number: false,
         lanes: None,
         unordered: false,
@@ -70,6 +80,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     "--jobs" => parsed.lanes = Some(jobs(&value()?)?),
                     "--buffer-mem" => parsed.buffer_mem = size(&value()?)?,
                     "--spill-dir" => parsed.spill_dir = Some(value()?.into()),
+                    "--recursive" if attached.is_none() => parsed.recursive = true,
+                    "--include" => parsed.include.add(&value()?)?,
                     "--unordered" if attached.is_none() => parsed.unordered = true,
                     "--rotated" if attached.is_none() => parsed.rotated = true,
                     "--help" if attached.is_none() => return Ok(Command::Help),
@@ -82,6 +94,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     let rest = &text[at + flag.len_utf8()..];
                     let attached = (!rest.is_empty()).then_some(rest);
                     match flag {
+                        'r' => parsed.recursive = true,
                         'n' => parsed.number = true,
                         'j' => {
                             parsed.lanes = Some(jobs(&value("-j", attached, &mut args)?)?);
@@ -97,8 +110,16 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             parsed.inputs.push(Input::File(arg.into()));
         }
     }
+    if !parsed.recursive && !parsed.include.is_empty() {
+        return Err("--include needs -r".to_owned());
+    }
     if parsed.inputs.is_empty() {
-        parsed.inputs.push(Input::Stdin);
+        parsed.implicit = parsed.recursive;
+        parsed.inputs.push(if parsed.recursive {
+            Input::File(".".into())
+        } else {
+            Input::Stdin
+        });
     }
     Ok(Command::Cat(parsed))
 }

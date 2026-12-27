@@ -28,7 +28,7 @@ fn run() -> Result<u8, String> {
     }
     let mut problems = Vec::new();
     if args.recursive {
-        let found = walk::walk(args.inputs, args.implicit);
+        let found = walk::walk(args.inputs, args.implicit, &args.include);
         args.inputs = found.inputs;
         problems = found.problems;
     }

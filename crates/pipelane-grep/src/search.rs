@@ -8,7 +8,7 @@ use pipelane_tools_core::ordered::{write_in_order, Chunk, Finished};
 use pipelane_tools_core::output::stdout;
 use pipelane_tools_core::segments::{split, Segment, SEGMENT};
 use pipelane_tools_core::spill::Budget;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -179,22 +179,9 @@ impl Matches {
         }
     }
 
-    /// The reader, or `None` for a binary file found by a walk. The segments of
-    /// a split file each look at its start, and so agree.
-    fn reader(&self) -> io::Result<Option<Box<dyn Read + Send>>> {
-        let segment = &self.job.segment;
-        if let input @ Input::Walked(_) = segment.input() {
-            let text = input.open_text()?;
-            if text.is_none() || !segment.is_split() {
-                return Ok(text);
-            }
-        }
-        segment.open().map(Some)
-    }
-
     fn open(&mut self) -> Option<String> {
         self.opened = true;
-        match self.reader() {
+        match self.job.segment.open_text() {
             Ok(None) => {
                 self.skip();
                 None
