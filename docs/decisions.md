@@ -278,3 +278,19 @@ The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most fil
 - Per-file work comes before batching, and a parallel walk waits for a measurement that calls for it.
 - Seen on one CPU with 70,000 files: listing the tree with `find` took 33 ms, and `pl-grep -r` took 0.9 s with `-j1`, 2.0 s with `-j4` and 0.8 s with `-j4 --unordered`.
 - That a new zero-filled buffer for each file is a large part of the cost is read from the code and an unresolved `libc` symbol in a profile. Phase 12 confirms it before changing anything.
+
+## 2026-12-27: less work for each file
+
+Each change timed alone on one CPU, 70,000 cached files of about 2 KB, `pl-grep -r`, median of 7, seconds:
+
+| Build | `-j1` | `-j4` | `-j4 --unordered` |
+|---|---|---|---|
+| 0.3.0 | 0.81 | 1.66 | 0.56 |
+| one read buffer in each lane | 0.64 | 1.53 | 0.42 |
+| and one read for both checks | 0.48 | 1.28 | 0.34 |
+
+- Reads went from 11 per file to 2. `grep -r` took 0.24 s.
+- Ordered `-j4` varied between 1.1 and 1.7 s from run to run. It is what Phase 13 is for.
+- Large files: no clear change, within the noise on one plain and one gzip file.
+- **Dropped: keeping what the walk learns.** The walk reads names and types only, so splitting's lookup is the only one, not a second. Leaving walked files unsplit would save about 0.1 s at `-j1`, but large logs in a tree would lose their lanes.
+- Not measured: more than one CPU, an uncached tree, Windows and macOS.

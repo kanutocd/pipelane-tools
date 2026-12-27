@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Faster on many small files: each is read with fewer calls and no new buffer.
 ## 0.3.0 - 2026-12-27
 
 Directory search.
