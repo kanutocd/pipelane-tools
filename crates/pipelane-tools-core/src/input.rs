@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 
 /// Bytes looked at to tell whether a file is binary.
-const SNIFF: u64 = 32 * 1024;
+const SNIFF: usize = 32 * 1024;
 /// Bytes asked of each read, and the usual size of a block.
 const CHUNK: usize = 64 * 1024;
 /// A longer line is skipped and reported, unless the caller has it split.
@@ -68,38 +68,105 @@ impl Input {
     /// Opens the input unless it looks binary: a NUL byte near the start, after
     /// decompression.
     pub fn open_text(&self) -> io::Result<Option<Box<dyn Read + Send>>> {
-        let mut reader = self.open()?;
-        let mut head = Vec::new();
-        let sniffed = Read::by_ref(&mut reader).take(SNIFF).read_to_end(&mut head);
-        if sniffed.is_err() {
-            // Read it from the start, so the error is met where it is reported.
-            return self.open().map(Some);
+        match self {
+            Self::Stdin => text(io::stdin()),
+            Self::File(path) | Self::Walked(path) => text(File::open(path)?),
         }
-        Ok((!head.contains(&0))
-            .then(|| Box::new(io::Cursor::new(head).chain(reader)) as Box<dyn Read + Send>))
     }
 }
 
-fn decode(mut raw: impl Read + Send + 'static) -> io::Result<Box<dyn Read + Send>> {
-    const MAGIC: [u8; 2] = [0x1f, 0x8b];
-    let mut head = Vec::new();
-    // Stop at the first byte that rules gzip out, so live input is not held.
-    while head.len() < MAGIC.len() && MAGIC.starts_with(&head) {
-        let mut byte = [0];
-        match raw.read(&mut byte) {
-            Ok(0) => break,
-            Ok(_) => head.push(byte[0]),
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
+/// The first bytes of an input, read once for both checks on them.
+struct Start {
+    bytes: Vec<u8>,
+    /// A read has found the end, so there is nothing more to ask for.
+    ended: bool,
+}
+
+impl Start {
+    /// Reads until there are `wanted` bytes, the end, or `enough` says so. Each
+    /// read asks for everything up to `wanted`, and a small file arrives whole.
+    fn read(
+        &mut self,
+        reader: &mut impl Read,
+        wanted: usize,
+        enough: impl Fn(&[u8]) -> bool,
+    ) -> io::Result<()> {
+        while !self.ended && self.bytes.len() < wanted && !enough(&self.bytes) {
+            let limit = wanted - self.bytes.len();
+            match read_some(reader, &mut self.bytes, limit) {
+                Ok(read) => self.ended = read == 0,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// What was read, followed by what is left in `rest`.
+    fn then(self, rest: impl Read + Send + 'static) -> Box<dyn Read + Send> {
+        let start = io::Cursor::new(self.bytes);
+        if self.ended {
+            Box::new(start)
+        } else {
+            Box::new(start.chain(rest))
         }
     }
-    let gzip = head == MAGIC;
-    let all = io::Cursor::new(head).chain(raw);
-    Ok(if gzip {
-        Box::new(Members::new(io::BufReader::new(all)))
-    } else {
-        Box::new(all)
-    })
+}
+
+/// Reads enough to tell gzip from plain input.
+fn begin(raw: &mut impl Read) -> io::Result<(Start, bool)> {
+    const MAGIC: [u8; 2] = [0x1f, 0x8b];
+    let mut start = Start {
+        bytes: Vec::new(),
+        ended: false,
+    };
+    // Stop as soon as gzip is ruled out, so live input is not held.
+    start.read(raw, SNIFF, |head| {
+        head.len() >= MAGIC.len() || !MAGIC.starts_with(head)
+    })?;
+    let gzip = start.bytes.starts_with(&MAGIC);
+    Ok((start, gzip))
+}
+
+fn decode(mut raw: impl Read + Send + 'static) -> io::Result<Box<dyn Read + Send>> {
+    let (start, gzip) = begin(&mut raw)?;
+    let all = start.then(raw);
+    Ok(if gzip { members(all) } else { all })
+}
+
+/// Like `decode`, but `None` if a NUL byte is among the first bytes of the text.
+fn text(mut raw: impl Read + Send + 'static) -> io::Result<Option<Box<dyn Read + Send>>> {
+    let (mut start, gzip) = begin(&mut raw)?;
+    if gzip {
+        let mut unpacked = members(start.then(raw));
+        let mut head = Start {
+            bytes: Vec::new(),
+            ended: false,
+        };
+        // An error is met again, and reported, by whoever reads on.
+        let failed = head.read(&mut unpacked, SNIFF, |_| false).err();
+        let binary = failed.is_none() && head.bytes.contains(&0);
+        let rest: Box<dyn Read + Send> = match failed {
+            Some(error) => Box::new(Failed(Some(error))),
+            None => unpacked,
+        };
+        return Ok((!binary).then(|| head.then(rest)));
+    }
+    start.read(&mut raw, SNIFF, |_| false)?;
+    Ok((!start.bytes.contains(&0)).then(|| start.then(raw)))
+}
+
+fn members(raw: Box<dyn Read + Send>) -> Box<dyn Read + Send> {
+    Box::new(Members::new(io::BufReader::new(raw)))
+}
+
+/// Gives back an error met while looking ahead, once, and then ends.
+struct Failed(Option<io::Error>);
+
+impl Read for Failed {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        self.0.take().map_or(Ok(0), Err)
+    }
 }
 
 /// Replaces each file argument that holds `*` or `?` with the files it
@@ -332,6 +399,49 @@ mod tests {
             arg("c.txt"),
         ];
         assert_eq!(got, want.iter().map(Input::label).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    /// Counts the calls of `read`.
+    struct Counted(io::Cursor<Vec<u8>>, Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Read for Counted {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            self.1.fetch_add(1, Relaxed);
+            self.0.read(out)
+        }
+    }
+
+    #[test]
+    fn a_small_file_takes_one_read_and_one_to_find_its_end() -> io::Result<()> {
+        let data = b"one short line\n".repeat(100);
+        for check_binary in [false, true] {
+            let calls = Arc::default();
+            let counted = Counted(io::Cursor::new(data.clone()), Arc::clone(&calls));
+            let reader = if check_binary {
+                text(counted)?
+            } else {
+                Some(decode(counted)?)
+            };
+            let mut got = Vec::new();
+            if let Some(reader) = reader {
+                for block in Blocks::new(reader, false, Arc::default()) {
+                    got.extend(block?);
+                }
+            }
+            assert_eq!(got, data);
+            assert_eq!(calls.load(Relaxed), 2, "{check_binary}");
+        }
+        Ok(())
+    }
+
+    /// One byte of a plain input is enough to hand it on.
+    #[test]
+    fn live_input_is_not_held_to_fill_a_start() -> io::Result<()> {
+        let calls = Arc::default();
+        let counted = Counted(io::Cursor::new(b"x".to_vec()), Arc::clone(&calls));
+        decode(counted)?;
+        assert_eq!(calls.load(Relaxed), 1);
         Ok(())
     }
 }
