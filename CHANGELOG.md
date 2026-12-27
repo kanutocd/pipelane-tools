@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Faster on many small files: each is read with fewer calls and no new buffer.
+- `pl-grep` with ordered output is faster on many small files: lanes take them in groups.
+
 ## 0.3.0 - 2026-12-27
 
 Directory search.

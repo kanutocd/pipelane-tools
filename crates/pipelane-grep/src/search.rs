@@ -309,8 +309,7 @@ fn jobs(inputs: Vec<Input>, options: Options) -> Vec<Job> {
         .collect()
 }
 
-/// Small files that a lane takes at once. To be fixed once measured; until
-/// then `PL_GROUP` overrides it.
+/// Small files that a lane takes at once. Fixed by measurement, whatever `-j`.
 const GROUP: usize = 16;
 
 /// Puts neighbouring small files together. Every other job stays on its own.
@@ -470,11 +469,7 @@ impl Search {
                 });
         } else {
             let stop = Arc::clone(&report.stop);
-            let size = std::env::var("PL_GROUP")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(GROUP);
-            let groups = group(jobs, size);
+            let groups = group(jobs, GROUP);
             let lanes = lanes.min(groups.len());
             write_in_groups(groups, lanes, budget, stop, open, stdout, |done| {
                 report.finished(done);

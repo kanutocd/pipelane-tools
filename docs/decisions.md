@@ -294,3 +294,20 @@ Each change timed alone on one CPU, 70,000 cached files of about 2 KB, `pl-grep 
 - Large files: no clear change, within the noise on one plain and one gzip file.
 - **Dropped: keeping what the walk learns.** The walk reads names and types only, so splitting's lookup is the only one, not a second. Leaving walked files unsplit would save about 0.1 s at `-j1`, but large logs in a tree would lose their lanes.
 - Not measured: more than one CPU, an uncached tree, Windows and macOS.
+
+## 2026-12-28: small files go to lanes in groups of 16
+
+`pl-grep`, ordered output only. A group holds neighbouring regular files of at most 64 KiB as stored; any other input is on its own. The limit on running ahead counts groups.
+
+`Bench` on 4 CPUs, 20,000 files, `pl-grep -r`, seconds, one run for each size:
+
+| Group size | Default lanes | `-j1` | `grep -r` |
+|---|---|---|---|
+| 4 | 0.23 | 0.31 | 0.14 |
+| 16 | 0.19 | 0.26 | 0.14 |
+| 64 | 0.20 | 0.27 | 0.15 |
+
+- 16 is clearly better than 4, and 64 gained nothing over it.
+- The 64 KiB limit was chosen, not measured.
+- `pl-cat` and `pl-stat` are not grouped, and were not measured with groups.
+- Not measured: time to first output, an uncached tree, Windows and macOS.
