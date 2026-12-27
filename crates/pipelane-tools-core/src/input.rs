@@ -18,7 +18,18 @@ const MAX_LINE: usize = 64 * 1024 * 1024;
 thread_local! {
     /// What every read of a lane goes through. Zero-filling a new buffer for
     /// each file costs more than reading a small one.
-    static SCRATCH: RefCell<Vec<u8>> = RefCell::new(vec![0; CHUNK]);
+    static SCRATCH: RefCell<Vec<u8>> = RefCell::new({
+        keep_freed_memory();
+        vec![0; CHUNK]
+    });
+}
+
+/// Blocks and their output are allocated and freed all the time. glibc by
+/// default returns that memory to the system, then faults it in again. Freeing
+/// one large allocation raises the point at which it does so. With other
+/// allocators this does nothing of note.
+fn keep_freed_memory() {
+    drop(std::hint::black_box(Vec::<u8>::with_capacity(1 << 20)));
 }
 
 /// Makes one call of `read`, for at most `limit` bytes, and appends what it got.
