@@ -8,7 +8,7 @@ Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.78 s where a `zgrep` loop to
 
 The tools work like their Unix namesakes and are built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** 0.2.0. All three tools have their v1 features, and `pl-grep` and `pl-stat` share a large plain file between lanes.
+**Status:** 0.3.0. All three tools search whole directories with `-r`, and `pl-grep` and `pl-stat` share a large plain file between lanes.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|

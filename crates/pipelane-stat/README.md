@@ -12,6 +12,8 @@ pl-stat --json 'count by path' access.jsonl
 
 `count` alone counts any lines. Fields need JSON Lines, and `a.b` reads nested objects.
 
+With `-r`, `pl-stat` summarizes every text file under a directory: `pl-stat -r --include '*.jsonl' count logs/`.
+
 ## What to expect
 
 - Percentiles are within 1% of the nearest-rank value.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-27
+
+Directory search.
+
 - `-r` for all three tools. `pl-grep` and `pl-stat` skip the binary files a walk finds; `pl-cat` copies them.
 - `--include GLOB` keeps only the walked files whose name matches.
 - Fixed: ordered output was very slow over many small files (since 0.2.0).
