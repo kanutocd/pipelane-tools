@@ -1,6 +1,7 @@
 //! Inputs, gzip detection and line-aligned blocks.
 
 use crate::gzip::Members;
+use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -13,6 +14,22 @@ const SNIFF: u64 = 32 * 1024;
 const CHUNK: usize = 64 * 1024;
 /// A longer line is skipped and reported, unless the caller has it split.
 const MAX_LINE: usize = 64 * 1024 * 1024;
+
+thread_local! {
+    /// What every read of a lane goes through. Zero-filling a new buffer for
+    /// each file costs more than reading a small one.
+    static SCRATCH: RefCell<Vec<u8>> = RefCell::new(vec![0; CHUNK]);
+}
+
+/// Makes one call of `read`, for at most `limit` bytes, and appends what it got.
+fn read_some(reader: &mut impl Read, into: &mut Vec<u8>, limit: usize) -> io::Result<usize> {
+    SCRATCH.with_borrow_mut(|scratch| {
+        let limit = limit.min(scratch.len());
+        let read = reader.read(&mut scratch[..limit])?;
+        into.extend_from_slice(&scratch[..read]);
+        Ok(read)
+    })
+}
 
 /// Where lines are read from.
 #[derive(Debug)]
@@ -181,11 +198,7 @@ impl Iterator for Blocks {
                 return self.error.take().map(Err);
             };
             let old = self.pending.len();
-            self.pending.resize(old + CHUNK, 0);
-            let read = reader.read(&mut self.pending[old..]);
-            self.pending
-                .truncate(old + read.as_ref().map_or(0, |&read| read));
-            match read {
+            match read_some(reader, &mut self.pending, CHUNK) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Ok(0) => self.reader = None,
                 Ok(_) => {}
