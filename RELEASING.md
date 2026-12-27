@@ -35,3 +35,5 @@ For a tag pushed before `release.yml` existed (`v0.1.0`), start the `Release` wo
    scoop bucket add kanutocd https://github.com/kanutocd/scoop-bucket
    scoop install kanutocd/pipelane-tools                       # Windows
    ```
+
+   For Scoop, run the `Scoop` workflow (`gh workflow run scoop.yml`), which installs from the bucket on Windows.

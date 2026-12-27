@@ -1,0 +1,51 @@
+# Installs the published Scoop package on Windows and runs each command.
+# Started by hand after a release. See RELEASING.md.
+name: Scoop
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to expect, such as 0.4.0; empty for the latest release"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install with Scoop
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install and run
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION -replace '^v', ''
+          if (-not $version) {
+            $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+            if ($LASTEXITCODE -ne 0) { throw 'cannot find the latest release' }
+            $version = $tag -replace '^v', ''
+          }
+
+          # The runner is an administrator, which the installer refuses unless told.
+          Invoke-RestMethod get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+
+          scoop bucket add kanutocd https://github.com/kanutocd/scoop-bucket
+          scoop install kanutocd/pipelane-tools
+
+          # Run the shims by path, so that nothing else on PATH can pass.
+          foreach ($tool in 'pl-cat', 'pl-grep', 'pl-stat') {
+            $got = & "$HOME\scoop\shims\$tool.exe" --version
+            if ($got -ne "$tool $version") {
+              throw "expected '$tool $version', got '$got'"
+            }
+            Write-Output $got
+          }
