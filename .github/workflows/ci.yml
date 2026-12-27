@@ -1,5 +1,10 @@
 name: CI
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  # So that release.yml can require these checks.
+  workflow_call:
 permissions:
   contents: read
 jobs:

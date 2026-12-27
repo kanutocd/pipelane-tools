@@ -73,8 +73,14 @@ pub struct Finished {
     pub written: io::Result<()>,
 }
 
+/// What one lane makes of one group.
 struct Done {
     index: usize,
+    parts: Vec<Part>,
+}
+
+/// Output to write before the messages that follow it.
+struct Part {
     buffer: Buffer,
     matched: bool,
     problems: Vec<String>,
@@ -98,6 +104,26 @@ pub fn write_in_order<I, C, W>(
     stop: Arc<AtomicBool>,
     open: impl Fn(I) -> C + Send + Sync + 'static,
     out: impl Fn() -> W + Send + Sync + 'static,
+    finished: impl FnMut(Finished),
+) where
+    I: AsRef<Input> + Send + 'static,
+    C: Iterator<Item = Result<Chunk, String>>,
+    W: Write,
+{
+    let groups = inputs.into_iter().map(|input| vec![input]).collect();
+    write_in_groups(groups, lanes, budget, stop, open, out, finished);
+}
+
+/// Like `write_in_order`, but a lane takes a whole group of inputs and hands
+/// their results over together. The limit of `lanes + 2` counts groups. An
+/// input that is large or live belongs in a group of its own.
+pub fn write_in_groups<I, C, W>(
+    groups: Vec<Vec<I>>,
+    lanes: usize,
+    budget: Arc<Budget>,
+    stop: Arc<AtomicBool>,
+    open: impl Fn(I) -> C + Send + Sync + 'static,
+    out: impl Fn() -> W + Send + Sync + 'static,
     mut finished: impl FnMut(Finished),
 ) where
     I: AsRef<Input> + Send + 'static,
@@ -110,84 +136,101 @@ pub fn write_in_order<I, C, W>(
     let out = Arc::new(out);
     let (lane_turn, lane_out) = (Arc::clone(&turn), Arc::clone(&out));
     let writer_stop = Arc::clone(&stop);
-    let indexed: Vec<(usize, I)> = inputs.into_iter().enumerate().collect();
+    let indexed: Vec<(usize, Vec<I>)> = groups.into_iter().enumerate().collect();
     stream(indexed)
-        .pipe_ordered_n(lanes, move |(index, input): (usize, I)| {
-            // The input next in line never waits, so this cannot deadlock.
+        .pipe_ordered_n(lanes, move |(index, group): (usize, Vec<I>)| {
+            // The group next in line never waits, so this cannot deadlock.
+            let stdin = group.iter().any(|i| matches!(i.as_ref(), Input::Stdin));
             let held_back = |turn: usize| {
-                if matches!(input.as_ref(), Input::Stdin) {
+                if stdin {
                     index > turn
                 } else {
                     index >= turn.saturating_add(lead)
                 }
             };
             lane_turn.wait_while(held_back, &stop);
-            let mut done = Done {
-                index,
+            let part = || Part {
                 buffer: Buffer::new(Arc::clone(&budget)),
                 matched: false,
                 problems: Vec::new(),
                 fatal: None,
             };
-            for item in open(input) {
-                let chunk = match item {
-                    Ok(chunk) => {
-                        done.matched |= chunk.matched;
-                        chunk.bytes
-                    }
-                    Err(problem) => {
-                        done.problems.push(problem);
-                        continue;
-                    }
-                };
-                let result = if lane_turn.get() == index {
-                    let mut out = lane_out();
-                    done.buffer
-                        .drain_to(&mut out)
-                        .and_then(|()| out.write_all(&chunk))
-                        .and_then(|()| out.flush())
-                        // Stop the other lanes now rather than when the writer
-                        // gets this result.
-                        .inspect_err(|_| stop.store(true, Ordering::Relaxed))
-                } else if chunk.is_empty() {
-                    Ok(())
-                } else {
-                    done.buffer.push(chunk)
-                };
-                if let Err(error) = result {
-                    done.fatal = Some(error);
+            let mut parts = vec![part()];
+            'group: for input in group {
+                // Messages go between outputs, so the output of a later input
+                // must not join what comes before them.
+                if parts.last().is_some_and(|p| !p.problems.is_empty()) {
+                    parts.push(part());
+                }
+                // Only the first part may be written from here: the writer
+                // has the messages of any before it still to report.
+                let direct = parts.len() == 1;
+                let Some(current) = parts.last_mut() else {
                     break;
+                };
+                for item in open(input) {
+                    let chunk = match item {
+                        Ok(chunk) => {
+                            current.matched |= chunk.matched;
+                            chunk.bytes
+                        }
+                        Err(problem) => {
+                            current.problems.push(problem);
+                            continue;
+                        }
+                    };
+                    let result = if direct && lane_turn.get() == index {
+                        let mut out = lane_out();
+                        current
+                            .buffer
+                            .drain_to(&mut out)
+                            .and_then(|()| out.write_all(&chunk))
+                            .and_then(|()| out.flush())
+                            // Stop the other lanes now rather than when the
+                            // writer gets this result.
+                            .inspect_err(|_| stop.store(true, Ordering::Relaxed))
+                    } else if chunk.is_empty() {
+                        Ok(())
+                    } else {
+                        current.buffer.push(chunk)
+                    };
+                    if let Err(error) = result {
+                        current.fatal = Some(error);
+                        break 'group;
+                    }
                 }
             }
-            done
+            Done { index, parts }
         })
-        .for_each(|mut done| {
+        .for_each(|done| {
             // After an error, later results are dropped unwritten. The stop
             // flag alone does not say so: a lane may have set it for an input
             // whose result is still to come.
             if turn.get() != done.index {
                 return;
             }
-            let written = match done.fatal.take() {
-                Some(error) => Err(error),
-                None => {
-                    let mut out = out();
-                    done.buffer.drain_to(&mut out).and_then(|()| out.flush())
+            for mut part in done.parts {
+                let written = match part.fatal.take() {
+                    Some(error) => Err(error),
+                    None => {
+                        let mut out = out();
+                        part.buffer.drain_to(&mut out).and_then(|()| out.flush())
+                    }
+                };
+                let ok = written.is_ok();
+                finished(Finished {
+                    matched: part.matched,
+                    problems: part.problems,
+                    written,
+                });
+                if !ok {
+                    // The turn will not move again, so release any lane waiting.
+                    writer_stop.store(true, Ordering::Relaxed);
+                    turn.wake();
+                    return;
                 }
-            };
-            let ok = written.is_ok();
-            finished(Finished {
-                matched: done.matched,
-                problems: done.problems,
-                written,
-            });
-            if ok {
-                turn.set(done.index + 1);
-            } else {
-                // The turn will not move again, so release any lane waiting.
-                writer_stop.store(true, Ordering::Relaxed);
-                turn.wake();
             }
+            turn.set(done.index + 1);
         });
 }
 
@@ -266,5 +309,67 @@ mod tests {
         assert_eq!(written.load(Ordering::SeqCst), 100);
         let lead = lead.load(Ordering::SeqCst);
         assert!(lead <= 6, "a lane was {lead} inputs ahead");
+    }
+
+    /// Grouping changes neither the output nor where the messages fall in it.
+    #[test]
+    fn groups_keep_output_and_messages_in_order() {
+        let run = |size: usize| {
+            let groups: Vec<Vec<Input>> = (0..40)
+                .map(|i| Input::File(i.to_string().into()))
+                .collect::<Vec<_>>()
+                .chunks(size)
+                .map(|g| {
+                    g.iter()
+                        .map(|i| {
+                            Input::File(String::from_utf8_lossy(&i.label()).into_owned().into())
+                        })
+                        .collect()
+                })
+                .collect();
+            let written = Arc::new(Mutex::new(Vec::new()));
+            let (sink, log) = (Arc::clone(&written), Arc::clone(&written));
+            write_in_groups(
+                groups,
+                4,
+                Arc::new(Budget::new(u64::MAX, std::env::temp_dir())),
+                Arc::new(AtomicBool::new(false)),
+                |input: Input| {
+                    let name = input.label();
+                    let problem = name.ends_with(b"3").then(|| Err("bad".to_owned()));
+                    let chunk = Chunk {
+                        bytes: [&name[..], b" "].concat(),
+                        matched: true,
+                    };
+                    problem.into_iter().chain([Ok(chunk)])
+                },
+                move || Shared(Arc::clone(&sink)),
+                move |done: Finished| {
+                    for problem in done.problems {
+                        log.lock().unwrap().extend_from_slice(problem.as_bytes());
+                    }
+                },
+            );
+            let out = written.lock().unwrap().clone();
+            String::from_utf8(out).unwrap()
+        };
+        let alone = run(1);
+        assert!(alone.contains("3 bad4 "));
+        for size in [2, 7, 64] {
+            assert_eq!(run(size), alone);
+        }
+    }
+
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 }

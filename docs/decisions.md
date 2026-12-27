@@ -279,6 +279,46 @@ The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most fil
 - Seen on one CPU with 70,000 files: listing the tree with `find` took 33 ms, and `pl-grep -r` took 0.9 s with `-j1`, 2.0 s with `-j4` and 0.8 s with `-j4 --unordered`.
 - That a new zero-filled buffer for each file is a large part of the cost is read from the code and an unresolved `libc` symbol in a profile. Phase 12 confirms it before changing anything.
 
+## 2026-12-27: less work for each file
+
+Each change timed alone on one CPU, 70,000 cached files of about 2 KB, `pl-grep -r`, median of 7, seconds:
+
+| Build                        | `-j1` | `-j4` | `-j4 --unordered` |
+|------------------------------|-------|-------|-------------------|
+| 0.3.0                        | 0.81  | 1.66  | 0.56              |
+| one read buffer in each lane | 0.64  | 1.53  | 0.42              |
+| and one read for both checks | 0.48  | 1.28  | 0.34              |
+
+- Reads went from 11 per file to 2. `grep -r` took 0.24 s.
+- Ordered `-j4` varied between 1.1 and 1.7 s from run to run. It is what Phase 13 is for.
+- Large files: no clear change, within the noise on one plain and one gzip file.
+- **Dropped: keeping what the walk learns.** The walk reads names and types only, so splitting's lookup is the only one, not a second. Leaving walked files unsplit would save about 0.1 s at `-j1`, but large logs in a tree would lose their lanes.
+- Not measured: more than one CPU, an uncached tree, Windows and macOS.
+
+## 2026-12-28: small files go to lanes in groups of 16
+
+`pl-grep`, ordered output only. A group holds neighbouring regular files of at most 64 KiB as stored; any other input is on its own. The limit on running ahead counts groups.
+
+`Bench` on 4 CPUs, 20,000 files, `pl-grep -r`, seconds, one run for each size:
+
+| Group size | Default lanes | `-j1` | `grep -r` |
+|------------|---------------|-------|-----------|
+| 4          | 0.23          | 0.31  | 0.14      |
+| 16         | 0.19          | 0.26  | 0.14      |
+| 64         | 0.20          | 0.27  | 0.15      |
+
+- 16 is clearly better than 4, and 64 gained nothing over it.
+- The 64 KiB limit was chosen, not measured.
+- `pl-cat` and `pl-stat` are not grouped, and were not measured with groups.
+- Not measured: time to first output, an uncached tree, Windows and macOS.
+
+## 2026-12-28: 0.4.0 is released with higher `pl-cat` memory
+
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52151518972) over 1 GiB of gzip files, against 0.3.0:
+
+- Peak RSS of ordered `pl-cat` rose from 101 to 164 MiB on similar files and from 95 to 139 MiB with one big file. The cause is not confirmed.
+- `pl-cat` took up to 5% longer on these files. Not investigated.
+
 ## 2026-12-27: 0.5 filters every file by name
 
 - There is no 0.4.1. `--exclude` and `--exclude-dir` go into 0.5.0 with a wider `--include`.
