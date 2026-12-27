@@ -13,7 +13,7 @@ on:
       baseline:
         description: "Published version to compare with; empty for none"
         type: string
-        default: "0.1.0"
+        default: "0.2.0"
       profile:
         description: "Profile ordered pl-grep instead of benchmarking"
         type: boolean

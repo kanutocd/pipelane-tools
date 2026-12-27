@@ -7,9 +7,9 @@ uncompressed text pl-grep against rg.
 
 To compare with a published version on the same machine:
 
-    cargo install --locked --version 0.1.0 --root target/baseline \\
+    cargo install --locked --version 0.2.0 --root target/baseline \\
         pipelane-cat pipelane-grep pipelane-stat
-    python3 scripts/bench.py --baseline target/baseline/bin --label 0.1.0
+    python3 scripts/bench.py --baseline target/baseline/bin --label 0.2.0
 
 Every tool gets the same files in the same order, and its output is checked
 before its time is reported. Missing tools are left out and named. Unix only.
@@ -166,12 +166,63 @@ def plain_cases(tools, files):
     yield "aggregate", rows
 
 
+def generate_tree(directory, count):
+    """Writes `count` small JSON logs under directory/tree, 100 to a folder."""
+    rng = random.Random(1)
+    blocks = []
+    for _ in range(64):
+        lines = []
+        for _ in range(16):
+            status = 503 if rng.random() < 0.001 else 200 if rng.random() < 0.7 else 404
+            lines.append(json.dumps(
+                {"path": rng.choice(PATHS), "status": status,
+                 "ms": round(rng.expovariate(0.02), 3)}, separators=(",", ":")))
+        blocks.append("\n".join(lines) + "\n")
+    for index in range(count):
+        folder = directory / "tree" / f"{index // 100:04}"
+        if index % 100 == 0:
+            folder.mkdir(parents=True)
+        (folder / f"{index % 100:02}.log").write_text(blocks[index % len(blocks)])
+
+
+def tree_cases(tools):
+    """Many small files, named as arguments and found by -r."""
+    grep, cat, stat = (shlex.quote(str(tools / t)) for t in ("pl-grep", "pl-cat", "pl-stat"))
+    # The shell expands this in path order, the order -r uses.
+    named = "tree/*/*.log"
+    p = "-F " + shlex.quote('"status":200')
+    yield "search", [
+        ("rg --sort path", "rg", f"rg -H -N --sort path {p} tree", False),
+        ("rg", "rg", f"rg -H -N {p} tree", True),
+        ("grep -r", None, f"grep -r {p} tree", True),
+        ("pl-grep -j1 FILES", None, f"{grep} -j1 {p} {named}", False),
+        ("pl-grep FILES", None, f"{grep} {p} {named}", False),
+        ("pl-grep -j1 -r", None, f"{grep} -j1 -r {p} tree", False),
+        ("pl-grep -r", None, f"{grep} -r {p} tree", False),
+        ("pl-grep -r --unordered", None, f"{grep} --unordered -r {p} tree", True),
+    ]
+    yield "print", [
+        ("find \\| sort \\| xargs cat", None,
+         "find tree -type f | LC_ALL=C sort | xargs cat", False),
+        ("pl-cat -j1 FILES", None, f"{cat} -j1 {named}", False),
+        ("pl-cat FILES", None, f"{cat} {named}", False),
+        ("pl-cat -r", None, f"{cat} -r tree", False),
+    ]
+    query = "--json 'count, avg(ms), p95(ms) by path'"
+    yield "aggregate", [
+        ("pl-stat FILES", None, f"{stat} {query} {named}", False),
+        ("pl-stat -r", None, f"{stat} -r {query} tree", False),
+    ]
+
+
 def with_baseline(rows, tools, baseline, label):
     """Follows each row of our own tools with the same command from `baseline`."""
     for row in rows:
         yield row
         name, needs, command, unordered = row
-        if needs is None and baseline:
+        # Only our own commands, and -r is newer than the builds compared with.
+        ours = f"{tools}/" in command and " -r " not in command
+        if needs is None and baseline and ours:
             other = command.replace(f"{tools}/", f"{baseline}/")
             yield f"{name} ({label})", needs, other, unordered
 
@@ -202,6 +253,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size-mb", type=int, default=1024, help="text in each set")
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--tree-files", type=int, default=20_000,
+                        help="files in the many-small-files set; named ones must "
+                             "fit on a command line")
     parser.add_argument("--bin", type=Path, default=ROOT / "target/release")
     parser.add_argument("--work", type=Path, default=ROOT / "target/bench")
     parser.add_argument("--plain-only", action="store_true",
@@ -248,6 +302,14 @@ def main():
         report(label, compared, directory, args.work, missing, args.runs)
         # The sets are large; keep one at a time on disk.
         shutil.rmtree(directory)
+
+    directory = args.work / "many"
+    generate_tree(directory, args.tree_files)
+    compared = [(title, list(with_baseline(rows, tools, baseline, args.label)))
+                for title, rows in tree_cases(tools)]
+    report(f"{args.tree_files} small files", compared, directory, args.work, missing,
+           args.runs)
+    shutil.rmtree(directory)
 
 
 if __name__ == "__main__":
