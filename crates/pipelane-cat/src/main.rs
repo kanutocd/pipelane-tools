@@ -19,12 +19,9 @@ fn run() -> Result<u8, String> {
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }
-    let mut problems = Vec::new();
-    if args.recursive {
-        let found = walk::walk(args.inputs, args.implicit, &args.include);
-        args.inputs = found.inputs;
-        problems = found.problems;
-    }
+    let found = walk::walk(args.inputs, args.recursive, args.implicit, &args.filter);
+    args.inputs = found.inputs;
+    let problems = found.problems;
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }

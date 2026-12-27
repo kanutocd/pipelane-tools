@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Name filters.
+
+- `--exclude GLOB` and `--exclude-dir GLOB` for all three tools.
+- **Changed:** `--include` now applies to named files too, and no longer needs `-r`. In 0.3 and 0.4, `-r --include '*.txt' a.log logs` read `a.log`; now it does not.
+- **Changed in `pipelane-tools-core`:** `walk::Include` is now `walk::Filter`, and `walk::walk` also takes whether to recurse.
+
 ## 0.4.0 - 2026-12-28
 
 Many small files.

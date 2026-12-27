@@ -28,13 +28,11 @@ fn run() -> Result<u8, String> {
         input::expand_wildcards(&mut args.inputs);
     }
     let mut unsearched = false;
-    if args.recursive {
-        let found = walk::walk(args.inputs, args.implicit, &args.include);
-        args.inputs = found.inputs;
-        for problem in &found.problems {
-            report(problem);
-            unsearched = true;
-        }
+    let found = walk::walk(args.inputs, args.recursive, args.implicit, &args.filter);
+    args.inputs = found.inputs;
+    for problem in &found.problems {
+        report(problem);
+        unsearched = true;
     }
     if args.rotated {
         rotation::sort(&mut args.inputs);

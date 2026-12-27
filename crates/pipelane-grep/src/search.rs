@@ -58,6 +58,8 @@ impl Options {
 pub struct Search {
     pub pattern: Matcher,
     pub lanes: usize,
+    /// Whether more than one file argument was given.
+    pub several: bool,
     pub budget: Arc<Budget>,
     pub options: Options,
 }
@@ -409,9 +411,10 @@ impl Search {
             lanes,
             budget,
             options,
+            several,
         } = self;
         // A file found in a directory is named even if it is the only one.
-        let named = inputs.len() > 1 || inputs.iter().any(|i| matches!(i, Input::Walked(_)));
+        let named = several || inputs.iter().any(|i| matches!(i, Input::Walked(_)));
         // A directory can be empty.
         if inputs.is_empty() {
             return;

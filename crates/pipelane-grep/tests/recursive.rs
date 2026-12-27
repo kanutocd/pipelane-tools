@@ -202,7 +202,88 @@ fn include_keeps_matching_names_among_walked_files() -> io::Result<()> {
     tree(dir.path())?;
     let got = pl_grep(dir.path(), &["-r", "--include", "*.log", "hit", "logs"])?;
     assert_eq!(text(&got), "logs/a.log:hit a\nlogs/b/app.log:hit live\n");
-    let bad = pl_grep(dir.path(), &["--include", "*.log", "hit", "logs/a.log"])?;
+    let bad = pl_grep(dir.path(), &["--exclude-dir", "b", "hit", "logs/a.log"])?;
     assert_eq!(bad.status.code(), Some(2));
+    Ok(())
+}
+
+#[test]
+fn filters_apply_to_named_files_and_keep_the_prefixes() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    tree(dir.path())?;
+    let args = ["--exclude=*.1", "hit", "logs/b/app.log", "logs/b/app.log.1"];
+    assert_eq!(
+        text(&pl_grep(dir.path(), &args)?),
+        "logs/b/app.log:hit live\n"
+    );
+
+    // A file left out is not opened, and stdin does not take its place.
+    let none = pl_grep(
+        dir.path(),
+        &["--include", "*.txt", "hit", "missing", "logs/a.log"],
+    )?;
+    assert_eq!(none.status.code(), Some(1));
+    assert!(none.stdout.is_empty() && none.stderr.is_empty());
+
+    let dirs = pl_grep(dir.path(), &["-r", "--exclude-dir", "logs/", "hit", "logs"])?;
+    assert_eq!(dirs.status.code(), Some(1));
+    Ok(())
+}
+
+/// GNU `grep` reads the same files. `-l` leaves the order of the walk out.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_same_files_are_read_as_by_gnu_grep() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    for name in [
+        "t/a.log",
+        "t/b.txt",
+        "t/.hidden.log",
+        "t/x[1].log",
+        "t/old/c.log",
+        "t/old/d.txt",
+        "t/keep/old/e.log",
+        "t/.git/f.log",
+        "t/keep/g.LOG",
+    ] {
+        put(dir.path(), name, b"hit\n")?;
+    }
+    let cases: &[&[&str]] = &[
+        &["--include=*.log"],
+        &["--include=*.log", "--include=b.*"],
+        &["--exclude=*.txt"],
+        &["--include=*.log", "--exclude=a*"],
+        &["--include=[ab].*"],
+        &["--exclude=.*"],
+        &["--exclude-dir=old"],
+        &["--exclude-dir=old/"],
+        &["--exclude-dir=.*", "--exclude-dir=keep"],
+        &["--exclude-dir=t"],
+    ];
+    // GNU `grep` reports a missing file even if its name is filtered out,
+    // which `pl-grep` does not, so none is named here.
+    let named = ["t/a.log", "t/b.txt", "t/old/c.log"];
+    for filters in cases {
+        // `--exclude-dir` needs `-r`, and a named file is never in its reach.
+        let by_name = !filters[0].starts_with("--exclude-dir");
+        let mut runs = vec![[&["-r", "-l"][..], filters, &["hit", "t"]].concat()];
+        if by_name {
+            runs.push([&["-l"][..], filters, &["hit"], &named].concat());
+            runs.push([&["-h"][..], filters, &["hit"], &named].concat());
+        }
+        for args in runs {
+            let ours = pl_grep(dir.path(), &args)?;
+            let theirs = std::process::Command::new("grep")
+                .current_dir(dir.path())
+                .args(&args)
+                .output()?;
+            assert_eq!(
+                common::sorted_lines(&ours.stdout),
+                common::sorted_lines(&theirs.stdout),
+                "{args:?}"
+            );
+            assert_eq!(ours.status.code(), theirs.status.code(), "{args:?}");
+        }
+    }
     Ok(())
 }

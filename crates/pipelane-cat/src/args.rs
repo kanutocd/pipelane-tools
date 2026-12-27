@@ -2,7 +2,7 @@
 
 use pipelane_tools_core::args::{jobs, size, value};
 use pipelane_tools_core::input::Input;
-use pipelane_tools_core::walk::Include;
+use pipelane_tools_core::walk::Filter;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -13,7 +13,9 @@ Print plain and gzip files, decompressed. With no FILE, or when FILE is -,
 read standard input.
 
   -r, --recursive      print the files under directories; with no FILE, the current one
-      --include GLOB   with -r, only files whose name matches; may repeat
+      --include GLOB   only print files whose name matches; may repeat
+      --exclude GLOB   leave out files whose name matches; may repeat
+      --exclude-dir GLOB  with -r, do not enter such directories; may repeat
   -n                   number the output lines
   -j, --jobs NUM       lanes to read with (default: CPUs)
       --unordered      print lines as they are read
@@ -29,7 +31,7 @@ Exit status: 0 on success, 2 on error.
 pub struct Args {
     pub inputs: Vec<Input>,
     pub recursive: bool,
-    pub include: Include,
+    pub filter: Filter,
     /// The only input is a `.` that was not typed.
     pub implicit: bool,
     pub number: bool,
@@ -51,7 +53,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     let mut parsed = Args {
         inputs: Vec::new(),
         recursive: false,
-        include: Include::default(),
+        filter: Filter::default(),
         implicit: false,
         number: false,
         lanes: None,
@@ -81,7 +83,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     "--buffer-mem" => parsed.buffer_mem = size(&value()?)?,
                     "--spill-dir" => parsed.spill_dir = Some(value()?.into()),
                     "--recursive" if attached.is_none() => parsed.recursive = true,
-                    "--include" => parsed.include.add(&value()?)?,
+                    "--include" => parsed.filter.include(&value()?)?,
+                    "--exclude" => parsed.filter.exclude(&value()?)?,
+                    "--exclude-dir" => parsed.filter.exclude_dir(&value()?)?,
                     "--unordered" if attached.is_none() => parsed.unordered = true,
                     "--rotated" if attached.is_none() => parsed.rotated = true,
                     "--help" if attached.is_none() => return Ok(Command::Help),
@@ -110,8 +114,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             parsed.inputs.push(Input::File(arg.into()));
         }
     }
-    if !parsed.recursive && !parsed.include.is_empty() {
-        return Err("--include needs -r".to_owned());
+    if !parsed.recursive && parsed.filter.excludes_directories() {
+        return Err("--exclude-dir needs -r".to_owned());
     }
     if parsed.inputs.is_empty() {
         parsed.implicit = parsed.recursive;

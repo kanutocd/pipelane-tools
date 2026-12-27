@@ -89,7 +89,7 @@ fn no_path_means_the_current_directory_and_an_empty_one_counts_nothing() -> io::
         b"count\n1\n"
     );
     for bad in [
-        &["--include", "*", "count"][..],
+        &["--exclude-dir", "x", "count"][..],
         &["-r", "--include", "[", "count"],
     ] {
         assert_eq!(run(dir.path(), bad)?.status.code(), Some(2), "{bad:?}");

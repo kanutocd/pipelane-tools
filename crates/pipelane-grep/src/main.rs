@@ -26,12 +26,11 @@ fn run() -> Result<u8, String> {
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }
-    let mut problems = Vec::new();
-    if args.recursive {
-        let found = walk::walk(args.inputs, args.implicit, &args.include);
-        args.inputs = found.inputs;
-        problems = found.problems;
-    }
+    // Name prefixes follow the arguments, not the files that are left.
+    let several = args.inputs.len() > 1;
+    let found = walk::walk(args.inputs, args.recursive, args.implicit, &args.filter);
+    args.inputs = found.inputs;
+    let problems = found.problems;
     if args.rotated {
         rotation::sort(&mut args.inputs);
     }
@@ -41,6 +40,7 @@ fn run() -> Result<u8, String> {
         pattern,
         options: args.options,
         lanes,
+        several,
         budget: Arc::new(spill::Budget::new(args.buffer_mem, spill_dir)),
     };
     Ok(search.run(args.inputs, args.unordered, &problems))

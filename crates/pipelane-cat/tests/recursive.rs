@@ -90,11 +90,11 @@ fn include_keeps_matching_names_among_walked_files() -> io::Result<()> {
         ],
         &["logs/b/app.log.1", "logs/b/app.log.2.gz", "logs/notes.txt"],
     )?;
-    // A file that was named is read whatever its name.
+    // The filter applies to a named file too.
     same(
         dir.path(),
         &["-r", "--include", "*.txt", "logs/a.log", "logs"],
-        &["logs/a.log", "logs/notes.txt"],
+        &["logs/notes.txt"],
     )
 }
 
@@ -105,7 +105,10 @@ fn no_path_means_the_current_directory_and_an_empty_one_prints_nothing() -> io::
     assert_eq!((got.status.code(), got.stdout.len()), (Some(0), 0));
     put(dir.path(), "sub/f", b"here\n")?;
     assert_eq!(run(dir.path(), &["--recursive"])?.stdout, b"here\n");
-    for bad in [&["--include", "*", "sub/f"][..], &["-r", "--include", "["]] {
+    for bad in [
+        &["--exclude-dir", "x", "sub/f"][..],
+        &["-r", "--include", "["],
+    ] {
         assert_eq!(run(dir.path(), bad)?.status.code(), Some(2), "{bad:?}");
     }
     Ok(())

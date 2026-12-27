@@ -2,7 +2,7 @@
 
 use pipelane_tools_core::args::{jobs, value};
 use pipelane_tools_core::input::Input;
-use pipelane_tools_core::walk::Include;
+use pipelane_tools_core::walk::Filter;
 use std::ffi::OsString;
 
 pub const USAGE: &str = "\
@@ -16,7 +16,9 @@ read standard input.
   count alone counts any lines; fields need JSON Lines. a.b reads nested fields.
 
   -r, --recursive      read the files under directories; with no FILE, the current one
-      --include GLOB   with -r, only files whose name matches; may repeat
+      --include GLOB   only read files whose name matches; may repeat
+      --exclude GLOB   leave out files whose name matches; may repeat
+      --exclude-dir GLOB  with -r, do not enter such directories; may repeat
       --json           print JSON Lines instead of a tab-separated table
       --max-groups N   fail beyond this many groups (default: 10000)
   -j, --jobs NUM       lanes to read with (default: CPUs)
@@ -33,7 +35,7 @@ pub struct Args {
     pub expression: String,
     pub inputs: Vec<Input>,
     pub recursive: bool,
-    pub include: Include,
+    pub filter: Filter,
     /// The only input is a `.` that was not typed.
     pub implicit: bool,
     pub lanes: Option<usize>,
@@ -56,7 +58,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         expression: String::new(),
         inputs: Vec::new(),
         recursive: false,
-        include: Include::default(),
+        filter: Filter::default(),
         implicit: false,
         lanes: None,
         unordered: false,
@@ -81,7 +83,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                 "-j" | "--jobs" => parsed.lanes = Some(jobs(&value()?)?),
                 "--max-groups" => parsed.max_groups = max_groups(&value()?)?,
                 "-r" | "--recursive" if attached.is_none() => parsed.recursive = true,
-                "--include" => parsed.include.add(&value()?)?,
+                "--include" => parsed.filter.include(&value()?)?,
+                "--exclude" => parsed.filter.exclude(&value()?)?,
+                "--exclude-dir" => parsed.filter.exclude_dir(&value()?)?,
                 "--json" if attached.is_none() => parsed.json = true,
                 "--unordered" if attached.is_none() => parsed.unordered = true,
                 "--rotated" if attached.is_none() => parsed.rotated = true,
@@ -105,8 +109,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         }
     }
     parsed.expression = expression.ok_or("no expression given")?;
-    if !parsed.recursive && !parsed.include.is_empty() {
-        return Err("--include needs -r".to_owned());
+    if !parsed.recursive && parsed.filter.excludes_directories() {
+        return Err("--exclude-dir needs -r".to_owned());
     }
     if parsed.inputs.is_empty() {
         parsed.implicit = parsed.recursive;

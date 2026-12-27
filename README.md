@@ -27,9 +27,22 @@ pl-cat -r --rotated logs/ | wc -l
 ```
 
 - With no file argument, `-r` reads the current directory.
-- `--include GLOB` keeps only walked files whose name matches, and may be repeated.
 - `pl-grep` and `pl-stat` skip binary files that the walk finds; `pl-cat` copies them.
 - Links met during the walk are not followed. There are no ignore rules: for source trees, use `rg`.
+
+## Name filters
+
+All three tools take the same filters. They apply to files named as arguments as well as to files found with `-r`, but never to stdin.
+
+```sh
+pl-grep --exclude '*.gz' error app.log*
+pl-grep -r --include '*.log*' --exclude-dir old error /var/log
+```
+
+- `--include GLOB` and `--exclude GLOB` match the file name, not the path. Both may be repeated.
+- `--exclude` wins over `--include`, whatever their order. In `grep` the order decides.
+- A file that is left out is skipped without a message, even if it does not exist. GNU `grep` still reports a missing one.
+- `--exclude-dir GLOB` needs `-r`, and may be repeated. It also applies to a directory you name, but never to `.`.
 
 ## pl-cat
 
