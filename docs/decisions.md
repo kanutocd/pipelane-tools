@@ -272,3 +272,9 @@ The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most fil
 - With no file argument, `-r` reads the current directory in all three, as decided for `pl-grep`.
 - `--include` uses the `glob` crate that the core already has. It matches the file name, ignores case on Windows only, and may be repeated. Without `-r` it is a usage error, as it would otherwise do nothing.
 - All three leave out a walked file that is also standard output, including `pl-stat`, which writes only at the end.
+
+## 2026-12-27: 0.4 is about many small files
+
+- Per-file work comes before batching, and a parallel walk waits for a measurement that calls for it.
+- Seen on one CPU with 70,000 files: listing the tree with `find` took 33 ms, and `pl-grep -r` took 0.9 s with `-j1`, 2.0 s with `-j4` and 0.8 s with `-j4 --unordered`.
+- That a new zero-filled buffer for each file is a large part of the cost is read from the code and an unresolved `libc` symbol in a profile. Phase 12 confirms it before changing anything.

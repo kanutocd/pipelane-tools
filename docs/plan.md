@@ -138,6 +138,8 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 9: `pl-grep` on large files, then release 0.2
 - [X] Phase 10: directory walk, and `pl-grep -r`
 - [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
+- [ ] Phase 12: less work for each file
+- [ ] Phase 13: batch small files, then release 0.4
 
 ## Phases
 
@@ -155,6 +157,8 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                                 |
 | 10. Directory walk   | Walk in core; `pl-grep -r`                   | Same lines as `grep -r` on text files; stable order; time to first output measured           |
 | 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                            |
+| 12. Per-file cost    | Fewer reads, copies and lookups for each file | Same output; each change timed alone on the small-files set                                  |
+| 13. Batching and 0.4 | Lanes take small files in groups; release    | Same output and exit status; benchmarks published; released                                  |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -197,6 +201,22 @@ With `-r`, the tools search whole log trees without `find` or `xargs`. The walk 
 **Not in 0.3.** `.gitignore` rules, hidden-file rules and file type filters. `rg` does those well for source trees.
 
 **Open, decided in Phase 10:** whether `-r` with no file argument searches the current directory, as `grep -r` does, or reads stdin.
+
+## 0.4: many small files
+
+With tens of thousands of small files, the time goes on work done once per file and on handing results over one file at a time. In the 0.3.0 `Bench` run, `pl-grep -r` took 0.32 s on 20,000 files and `grep -r` 0.07 s. `grep -r` is the yardstick. Profile before each change, time each change alone, and drop one that does not help.
+
+**Per file (Phase 12).** Candidates, from profiling one CPU:
+
+- Read the start of a file once, for both the gzip check and the binary check, instead of two single-byte reads followed by another.
+- Reuse one read buffer in each lane, instead of growing and zero-filling a new one for each file.
+- Keep what the walk learns about a file, so that splitting does not look it up again.
+
+**Batching (Phase 13).** A lane takes a group of small files and hands their results over together. Ordered output, error messages, counts, `-l`, `-q`, `-m` and stdin behave as before. A large or live input is never held back to fill a group. The group size is fixed by measurement and does not depend on `-j`.
+
+**Parallel walk.** Not planned. The walk is a small part of a cached run. Measure an uncached tree and a network disk first; a parallel walk would also have to keep the order stable.
+
+**Measure** on 4 or more CPUs as well as one, with `-j 1` against the default, cached and uncached, and report first output as well as the total.
 
 ## Benchmarks
 
