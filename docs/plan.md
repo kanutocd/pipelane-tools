@@ -139,7 +139,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 10: directory walk, and `pl-grep -r`
 - [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 - [X] Phase 12: less work for each file
-- [ ] Phase 13: batch small files, then release 0.4
+- [X] Phase 13: batch small files, then release 0.4
 
 ## Phases
 
