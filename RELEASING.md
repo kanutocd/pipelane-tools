@@ -27,7 +27,7 @@ For a tag pushed before `release.yml` existed (`v0.1.0`), start the `Release` wo
 1. The `Release` workflow is green. Each build job unpacked its archive and ran all three tools.
 2. Check the draft: five archives, `SHA256SUMS`, `pipelane-tools.rb` and `pipelane-tools.json`.
 3. Run `sh scripts/publish-release.sh`, or give it a tag: `sh scripts/publish-release.sh v0.4.0`. It checks that the crates are on crates.io and verifies the manifests, asks before publishing the draft, then copies `pipelane-tools.rb` to `Formula/` in `kanutocd/homebrew-tap` and `pipelane-tools.json` to `bucket/` in `kanutocd/scoop-bucket`. It needs a signed-in `gh` that can push to all three repositories (`gh auth setup-git` lets `git push` use that sign-in).
-4. Check an install each way, and run a tool from it:
+4. Check an install each way, and run a tool from it. The script ends by printing the commands for an upgrade; for a first install:
 
    ```sh
    cargo binstall pipelane-grep                                # any platform

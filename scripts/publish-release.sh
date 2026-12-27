@@ -84,3 +84,27 @@ for dir in tap bucket; do
     git -C "$dir" push origin HEAD
   fi
 done
+
+# Each command names its own path, so that one install does not stand in for
+# the other on PATH.
+version=${tag#v}
+cat <<MESSAGE
+
+Published $tag. To verify the installs, each --version should say $version.
+
+Homebrew:
+
+  brew update && brew upgrade pipelane-tools
+  "\$(brew --prefix)/bin/pl-grep" --version
+
+cargo-binstall:
+
+  cargo binstall --force pipelane-cat@$version pipelane-grep@$version pipelane-stat@$version
+  "\${CARGO_HOME:-\$HOME/.cargo}/bin/pl-grep" --version
+
+Scoop, on Windows:
+
+  scoop update
+  scoop update pipelane-tools
+  pl-grep --version
+MESSAGE
