@@ -140,6 +140,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 - [ ] Phase 12: less work for each file
 - [ ] Phase 13: batch small files, then release 0.4
+- [ ] Phase 14: name filters on every file, then release 0.5
 
 ## Phases
 
@@ -159,6 +160,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                            |
 | 12. Per-file cost    | Fewer reads, copies and lookups for each file | Same output; each change timed alone on the small-files set                                  |
 | 13. Batching and 0.4 | Lanes take small files in groups; release    | Same output and exit status; benchmarks published; released                                  |
+| 14. Filters and 0.5  | `--include`, `--exclude`, `--exclude-dir`    | Same files read as `grep` with the same filters; released                                    |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -217,6 +219,24 @@ With tens of thousands of small files, the time goes on work done once per file 
 **Parallel walk.** Not planned. The walk is a small part of a cached run. Measure an uncached tree and a network disk first; a parallel walk would also have to keep the order stable.
 
 **Measure** on 4 or more CPUs as well as one, with `-j 1` against the default, cached and uncached, and report first output as well as the total.
+
+## 0.5: name filters
+
+`--include` in 0.3 narrows only what a walk finds. The shell builds many file lists too, as in `pl-grep error app.log*`, so in 0.5 the filters apply to every file. All three tools behave the same.
+
+**`--include GLOB` and `--exclude GLOB`.** A file is read if it matches some `--include`, or none was given, and matches no `--exclude`. Both may be repeated, and neither needs `-r`.
+
+- They apply to files named as arguments and to files a walk finds. Stdin is never filtered.
+- A glob matches the file name, not the path.
+- A named file that is filtered out is skipped without a message, even if it does not exist.
+- If nothing is left, nothing is read. Stdin does not take its place.
+- File name prefixes follow the arguments given, not the files left, so the output format does not depend on what matched.
+
+**`--exclude-dir GLOB`.** The walk does not enter a directory whose name matches, including one named on the command line. The current directory is never excluded. It needs `-r`, and may be repeated.
+
+**Unlike `grep`,** `--exclude` wins over `--include` whatever their order.
+
+**Not in 0.5.** Globs on paths, ignore files and file type filters.
 
 ## Benchmarks
 

@@ -278,3 +278,11 @@ The 1 ms poll added with the lane limit in 0.2.0 cost a millisecond for most fil
 - Per-file work comes before batching, and a parallel walk waits for a measurement that calls for it.
 - Seen on one CPU with 70,000 files: listing the tree with `find` took 33 ms, and `pl-grep -r` took 0.9 s with `-j1`, 2.0 s with `-j4` and 0.8 s with `-j4 --unordered`.
 - That a new zero-filled buffer for each file is a large part of the cost is read from the code and an unresolved `libc` symbol in a profile. Phase 12 confirms it before changing anything.
+
+## 2026-12-27: 0.5 filters every file by name
+
+- There is no 0.4.1. `--exclude` and `--exclude-dir` go into 0.5.0 with a wider `--include`.
+- The filters apply to named files as well as walked ones, as GNU `grep` does. One rule is easier to remember than one that depends on `-r`.
+- This changes behaviour: in 0.3 and 0.4, `-r --include '*.txt' a.log logs` reads `a.log`, and in 0.5 it does not. Cargo takes a patch release as compatible, so it is a minor release.
+- `--include` without `-r` stops being a usage error.
+- `--exclude` wins over `--include`. GNU `grep` lets their order decide.
