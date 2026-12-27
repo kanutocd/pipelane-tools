@@ -137,7 +137,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 8: segments, and `pl-stat` on large files
 - [X] Phase 9: `pl-grep` on large files, then release 0.2
 - [X] Phase 10: directory walk, and `pl-grep -r`
-- [ ] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
+- [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 
 ## Phases
 
