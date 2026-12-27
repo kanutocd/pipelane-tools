@@ -8,7 +8,7 @@ Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.77 s where a `zgrep` loop to
 
 The tools work like their Unix namesakes and are built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** 0.3.0. All three tools search whole directories with `-r`, and `pl-grep` and `pl-stat` share a large plain file between lanes.
+**Status:** 0.4.0. All three tools search whole directories with `-r`, `pl-grep` and `pl-stat` share a large plain file between lanes, and ordered `pl-grep` takes small files in groups.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
@@ -119,62 +119,63 @@ How `pl-cat`, `pl-grep` and `pl-stat` did against the tool usually used for the 
 
 | Job | Compared with | The `pl-` tool was |
 |---|---|---|
-| Search 16 gzip files, in file order | `zgrep` loop | **2.6–6.5× faster** |
-| Search 16 gzip files, in file order | `rg -z --sort path` | **2.6–6.4× faster** |
-| Search 16 gzip files, any order | `rg -z` | **1.8–2.4× faster** |
-| Decompress 16 gzip files, in order | `zcat -f` | **2.9–4.6× faster** |
-| Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **21–26× faster** |
+| Search 16 gzip files, in file order | `zgrep` loop | **2.4–6.1× faster** |
+| Search 16 gzip files, in file order | `rg -z --sort path` | **2.4–6.2× faster** |
+| Search 16 gzip files, any order | `rg -z` | **1.7–2.3× faster** |
+| Decompress 16 gzip files, in order | `zcat -f` | **2.7–4.2× faster** |
+| Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **12–17× faster** |
 | Search 16 plain files, in file order | `rg --sort path` | **1.7–2.2× faster** |
 | Search 16 plain files, any order | `rg` | 1.2–1.3× slower |
 | Search one plain file, rare literal | `rg` | level (0.28 s and 0.29 s) |
 | Search one plain file, frequent literal or regex | `rg` | **2.0–2.1× faster** |
-| Search 20,000 small files with `-r` | `grep -r` | 3.3–4.6× slower |
+| Search 20,000 small files with `-r` | `grep -r` | 1.9× slower |
 
 ### Gzip files
 
-From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52048301709) of 0.3.0 over 1 GiB of text in 16 gzip files. "Similar" means files of equal size; "one big" means the oldest file holds half.
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52151518972) of 0.4.0 over 1 GiB of text in 16 gzip files. "Similar" means files of equal size; "one big" means the oldest file holds half.
 
 | Searching gzip files  | Similar, rare | Similar, frequent | One big, rare | One big, frequent |
 |-----------------------|---------------|-------------------|---------------|-------------------|
-| `zgrep` loop          | 5.00          | 5.02              | 5.00          | 5.04              |
-| `rg -z --sort path`   | 4.94          | 5.02              | 4.93          | 4.99              |
-| `pl-grep`             | 0.77          | 1.17              | 1.48          | 1.94              |
-| `rg -z` (unordered)   | 1.49          | 1.87              | 3.09          | 3.45              |
-| `pl-grep --unordered` | 0.79          | 1.05              | 1.29          | 1.59              |
+| `zgrep` loop          | 6.50          | 6.58              | 6.55          | 6.52              |
+| `rg -z --sort path`   | 6.55          | 6.54              | 6.51          | 6.54              |
+| `pl-grep`             | 1.06          | 1.65              | 2.03          | 2.69              |
+| `rg -z` (unordered)   | 1.95          | 2.51              | 4.13          | 4.63              |
+| `pl-grep --unordered` | 1.06          | 1.46              | 1.77          | 2.17              |
 
 | Decompressing and aggregating | Similar | One big |
 |-------------------------------|---------|---------|
-| `zcat -f`                     | 4.94    | 4.97    |
-| `pl-cat`                      | 1.07    | 1.71    |
-| `pl-cat --unordered`          | 0.94    | 1.40    |
-| `zcat -f \| agrind`           | 108.86  | 148.78  |
-| `pl-stat`                     | 4.21    | 7.24    |
+| `zcat -f`                     | 6.51    | 6.49    |
+| `pl-cat`                      | 1.55    | 2.40    |
+| `pl-cat --unordered`          | 1.21    | 1.81    |
+| `zcat -f \| agrind`           | 100.57  | 122.11  |
+| `pl-stat`                     | 5.98    | 9.79    |
 
 `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package (14.1.0), and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
 
 ### Many small files
 
-From the same run, over 20,000 small JSON logs. **`grep -r` and `rg` are much faster here.** The fix in 0.3.0 for ordered output over many files made `pl-grep` and `pl-cat` about four times as fast as 0.2.0 when the files are named.
+From the same run, over 20,000 small JSON logs. **`grep -r` and unsorted `rg` are still faster here.** With the files named, `pl-grep` took less than half as long as 0.3.0. `pl-cat` and `pl-stat` changed less.
 
 | 20,000 small files           | Seconds |
 |------------------------------|---------|
-| `grep -r`, search            | 0.07    |
-| `rg`, search                 | 0.06    |
-| `rg --sort path`, search     | 0.14    |
-| `pl-grep -r`                 | 0.32    |
-| `pl-grep -r --unordered`     | 0.23    |
-| `pl-grep`, files named       | 0.25    |
-| `pl-grep` 0.2.0, files named | 1.14    |
-| `find \| sort \| xargs cat`  | 0.07    |
-| `pl-cat -r`                  | 0.19    |
-| `pl-cat`, files named        | 0.17    |
-| `pl-cat` 0.2.0, files named  | 0.70    |
-| `pl-stat -r`                 | 0.36    |
-| `pl-stat`, files named       | 0.31    |
+| `grep -r`, search            | 0.10    |
+| `rg`, search                 | 0.09    |
+| `rg --sort path`, search     | 0.19    |
+| `pl-grep -r`                 | 0.19    |
+| `pl-grep -r --unordered`     | 0.19    |
+| `pl-grep`, files named       | 0.18    |
+| `pl-grep` 0.3.0, files named | 0.43    |
+| `find \| sort \| xargs cat`  | 0.10    |
+| `pl-cat -r`                  | 0.34    |
+| `pl-cat`, files named        | 0.32    |
+| `pl-cat` 0.3.0, files named  | 0.33    |
+| `pl-stat -r`                 | 0.44    |
+| `pl-stat`, files named       | 0.43    |
+| `pl-stat` 0.3.0, files named | 0.49    |
 
 ### Uncompressed text
 
-From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51913734568#summary-160504721699) over 4 GiB of text, made before 0.3.0. In the 1 GiB run above, 0.3.0 and 0.2.0 were within 0.02 s of each other on plain files. The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`.
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51913734568#summary-160504721699) over 4 GiB of text, made with 0.2.0. In the 1 GiB run above, `pl-grep` 0.4.0 was within 0.05 s of 0.3.0 on plain files. The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`.
 
 | 16 files              | Rare literal | Frequent literal | Regular expression |
 |-----------------------|--------------|------------------|--------------------|

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-28
+
+Many small files.
 
 - Faster on many small files: each is read with fewer calls and no new buffer.
 - `pl-grep` with ordered output is faster on many small files: lanes take them in groups.

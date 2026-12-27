@@ -311,3 +311,10 @@ Each change timed alone on one CPU, 70,000 cached files of about 2 KB, `pl-grep 
 - The 64 KiB limit was chosen, not measured.
 - `pl-cat` and `pl-stat` are not grouped, and were not measured with groups.
 - Not measured: time to first output, an uncached tree, Windows and macOS.
+
+## 2026-12-28: 0.4.0 is released with higher `pl-cat` memory
+
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52151518972) over 1 GiB of gzip files, against 0.3.0:
+
+- Peak RSS of ordered `pl-cat` rose from 101 to 164 MiB on similar files and from 95 to 139 MiB with one big file. The cause is not confirmed.
+- `pl-cat` took up to 5% longer on these files. Not investigated.
