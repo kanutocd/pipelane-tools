@@ -124,10 +124,10 @@ How `pl-cat`, `pl-grep` and `pl-stat` did against the tool usually used for the 
 | Search 16 gzip files, any order | `rg -z` | **1.7–2.3× faster** |
 | Decompress 16 gzip files, in order | `zcat -f` | **2.7–4.2× faster** |
 | Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **12–17× faster** |
-| Search 16 plain files, in file order | `rg --sort path` | **1.7–2.2× faster** |
-| Search 16 plain files, any order | `rg` | 1.2–1.3× slower |
-| Search one plain file, rare literal | `rg` | level (0.28 s and 0.29 s) |
-| Search one plain file, frequent literal or regex | `rg` | **2.0–2.1× faster** |
+| Search 16 plain files, in file order | `rg --sort path` | **1.9–2.2× faster** |
+| Search 16 plain files, any order | `rg` | from 1.2× slower to 1.2× faster |
+| Search one plain file, rare literal | `rg` | **1.3× faster** |
+| Search one plain file, frequent literal or regex | `rg` | **1.8–2.3× faster** |
 | Search 20,000 small files with `-r` | `grep -r` | 1.9× slower |
 
 ### Gzip files
@@ -175,27 +175,27 @@ From the same run, over 20,000 small JSON logs. **`grep -r` and unsorted `rg` ar
 
 ### Uncompressed text
 
-From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/51913734568#summary-160504721699) over 4 GiB of text, made with 0.2.0. In the 1 GiB run above, `pl-grep` 0.4.0 was within 0.05 s of 0.3.0 on plain files. The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`.
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52174921995) of 0.4.0 over 4 GiB of text. The regular expression is `"status":(404|503),"ms":[0-9]{3}\.`.
 
 | 16 files              | Rare literal | Frequent literal | Regular expression |
 |-----------------------|--------------|------------------|--------------------|
-| `rg`                  | 0.18         | 3.19             | 0.71               |
-| `pl-grep --unordered` | 0.23         | 3.80             | 0.82               |
-| `rg --sort path`      | 0.48         | 7.51             | 2.00               |
-| `pl-grep`             | 0.28         | 4.47             | 0.90               |
-| `pl-grep -j1`         | 0.67         | 5.42             | 2.14               |
+| `rg`                  | 0.31         | 3.22             | 1.04               |
+| `pl-grep --unordered` | 0.38         | 2.74             | 1.21               |
+| `rg --sort path`      | 0.78         | 6.72             | 2.67               |
+| `pl-grep`             | 0.42         | 3.01             | 1.28               |
+| `pl-grep -j1`         | 0.92         | 4.08             | 2.89               |
 
 | One file                          | Rare literal | Frequent literal | Regular expression |
 |-----------------------------------|--------------|------------------|--------------------|
-| `rg FILE`                         | 0.29         | 5.44             | 1.69               |
-| `pl-grep FILE`                    | 0.28         | 2.63             | 0.86               |
-| `cat FILE \| rg`                  | 1.69         | 5.79             | 2.26               |
-| `cat FILE \| pl-grep`             | 1.68         | 3.40             | 2.21               |
-| `cat FILE \| pl-grep --unordered` | 1.72         | 2.99             | 1.83               |
+| `rg FILE`                         | 0.54         | 4.96             | 2.09               |
+| `pl-grep FILE`                    | 0.42         | 2.17             | 1.19               |
+| `cat FILE \| rg`                  | 2.52         | 5.66             | 3.15               |
+| `cat FILE \| pl-grep`             | 2.08         | 4.55             | 2.89               |
+| `cat FILE \| pl-grep --unordered` | 1.98         | 3.56             | 2.17               |
 
-On 16 files, `rg` is ahead when neither tool keeps file order, and `pl-grep` is ahead when both do. On one large file, `pl-grep` shares the file between lanes where `rg` uses one core: they are level on the rare literal, and `pl-grep` takes about half the time on the other two.
+On 16 files, `pl-grep` is ahead when both tools keep file order. When neither does, `rg` is ahead on the rare literal and the regular expression, and `pl-grep` on the frequent literal. On one large file, `pl-grep` shares the file between lanes where `rg` uses one core.
 
-`pl-stat` took 14.82 s on the one file, against 40.93 s for 0.1.0, which read it on one lane.
+`pl-stat` took 24.70 s on the one file with default lanes, and 48.28 s with `-j1`.
 
 Not measured: data larger than memory, uncached reads, and directory trees larger than the one above. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`.
 
