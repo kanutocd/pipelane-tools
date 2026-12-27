@@ -138,27 +138,27 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 9: `pl-grep` on large files, then release 0.2
 - [X] Phase 10: directory walk, and `pl-grep -r`
 - [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
-- [ ] Phase 12: less work for each file
+- [X] Phase 12: less work for each file
 - [ ] Phase 13: batch small files, then release 0.4
 
 ## Phases
 
-| Phase                | Delivers                                     | Done when                                                                                    |
-|----------------------|----------------------------------------------|----------------------------------------------------------------------------------------------|
-| 0. Spike             | Ordered and unordered reading of `.gz` files | Time and memory for even and skewed sets; ordered design chosen                              |
-| 1. `pl-grep` core    | Search, rotation sort, both modes            | Ordered output matches `zgrep -E` over files in the same order; unordered has the same lines |
-| 2. `pl-grep` options | v1 options and exit statuses                 | Comparison tests on syntax both tools share                                                  |
-| 3. `pl-cat`          | Second binary; extract `pipelane-tools-core` | Ordered output matches `zcat -f` over files in the same order                                |
-| 4. `pl-stat`         | Aggregation from files and stdin             | Results match a serial pass; percentiles within bound                                        |
-| 5. Release           | Hardening, docs, benchmarks, CI              | Library published first, then the binaries                                                   |
-| 6. Binaries          | Release archives, Homebrew tap, Scoop bucket | A `v*` tag drafts a release; each tool installs from it and runs                             |
-| 7. Matching loop     | `pl-grep` searches blocks, not single lines  | Same output as line-by-line matching; single-lane time measured before and after             |
-| 8. Segments          | Splitting in core; `pl-stat` uses it         | Same results as 0.1; one large plain file gets faster with more lanes                        |
-| 9. 0.2               | `pl-grep` uses segments; release             | Same output and exit status as unsplit; benchmarks published                                 |
-| 10. Directory walk   | Walk in core; `pl-grep -r`                   | Same lines as `grep -r` on text files; stable order; time to first output measured           |
-| 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include` | Same results as naming the walked files; released                                            |
+| Phase                | Delivers                                      | Done when                                                                                    |
+|----------------------|-----------------------------------------------|----------------------------------------------------------------------------------------------|
+| 0. Spike             | Ordered and unordered reading of `.gz` files  | Time and memory for even and skewed sets; ordered design chosen                              |
+| 1. `pl-grep` core    | Search, rotation sort, both modes             | Ordered output matches `zgrep -E` over files in the same order; unordered has the same lines |
+| 2. `pl-grep` options | v1 options and exit statuses                  | Comparison tests on syntax both tools share                                                  |
+| 3. `pl-cat`          | Second binary; extract `pipelane-tools-core`  | Ordered output matches `zcat -f` over files in the same order                                |
+| 4. `pl-stat`         | Aggregation from files and stdin              | Results match a serial pass; percentiles within bound                                        |
+| 5. Release           | Hardening, docs, benchmarks, CI               | Library published first, then the binaries                                                   |
+| 6. Binaries          | Release archives, Homebrew tap, Scoop bucket  | A `v*` tag drafts a release; each tool installs from it and runs                             |
+| 7. Matching loop     | `pl-grep` searches blocks, not single lines   | Same output as line-by-line matching; single-lane time measured before and after             |
+| 8. Segments          | Splitting in core; `pl-stat` uses it          | Same results as 0.1; one large plain file gets faster with more lanes                        |
+| 9. 0.2               | `pl-grep` uses segments; release              | Same output and exit status as unsplit; benchmarks published                                 |
+| 10. Directory walk   | Walk in core; `pl-grep -r`                    | Same lines as `grep -r` on text files; stable order; time to first output measured           |
+| 11. 0.3              | `-r` for `pl-cat` and `pl-stat`, `--include`  | Same results as naming the walked files; released                                            |
 | 12. Per-file cost    | Fewer reads, copies and lookups for each file | Same output; each change timed alone on the small-files set                                  |
-| 13. Batching and 0.4 | Lanes take small files in groups; release    | Same output and exit status; benchmarks published; released                                  |
+| 13. Batching and 0.4 | Lanes take small files in groups; release     | Same output and exit status; benchmarks published; released                                  |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
