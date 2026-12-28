@@ -147,7 +147,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 13: batch small files, then release 0.4
 - [X] Phase 14: name filters on every file, then release 0.5
 - [X] Phase 15: examples on public data
-- [ ] Phase 16: `pl-grep -v`
+- [X] Phase 16: `pl-grep -v`
 - [ ] Phase 17: `pl-grep -o`, and `pl-stat --raw`
 - [ ] Phase 18: `order by` and `limit`, then release 0.6
 - [ ] Phase 19: context lines, then release 0.7
