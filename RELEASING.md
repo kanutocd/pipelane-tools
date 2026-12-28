@@ -5,7 +5,7 @@ Versions on crates.io are permanent: a release can be yanked, not replaced.
 Pushing a `v<version>` tag runs `release.yml`, which publishes the crates and drafts a GitHub release. No crates.io API token is stored: the workflow uses [trusted publishing](https://crates.io/docs/trusted-publishing).
 
 1. CI is green on the commit to release, and the `Bench` workflow has run.
-2. Set the version in `Cargo.toml` and `Cargo.lock`, date it in `CHANGELOG.md` and update the status line in `README.md`.
+2. Set the version in `Cargo.toml` and `Cargo.lock`, and date it in `CHANGELOG.md`. Refresh the benchmark tables in `README.md`; speed figures are kept nowhere else.
 3. Tag that commit `v<version>` and push the tag. The workflow checks that the tag matches the workspace version, runs CI and builds the binaries.
 4. Approve the `release` environment when the run asks. This publishes `pipelane-tools-core`, then the three binary crates, and installs them from crates.io.
 5. Publish the draft release (see below), then tick the phase in `docs/plan.md`.

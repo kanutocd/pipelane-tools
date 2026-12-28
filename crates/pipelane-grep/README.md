@@ -60,11 +60,11 @@ With -q, a match exits 0 even after an error.
 
 ## Compared with zgrep
 
-Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), which has no back-references. Binary files are printed like text, and a line longer than 64 MiB is skipped and reported.
+Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), which has no back-references. With `-o`, the first of overlapping alternatives wins, not the longest. Binary files are printed like text, and a line longer than 64 MiB is skipped and reported.
 
 ## Speed
 
-On 4 CPUs with 16 gzip files of equal size (1 GiB of text), searching for a rare string was **6.4× faster** than a `zgrep` loop (0.78 s against 4.97 s). On one 4 GiB plain file, `pl-grep` was level with `ripgrep` for a rare string and about 2× faster for frequent matches and a regular expression. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the method and all results.
+`pl-grep` searches several files at once, and shares a large plain file between lanes. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the figures, the method and where other tools are faster.
 
 ## Install
 

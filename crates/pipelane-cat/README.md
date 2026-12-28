@@ -49,7 +49,7 @@ Exit status: 0 on success, 2 on error.
 
 ## Speed
 
-On 4 CPUs with 16 gzip files of equal size (1 GiB of text), `pl-cat` was **4.6× faster** than `zcat -f` (1.08 s against 4.97 s), and 5.3× faster with `--unordered`. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the method and all results.
+`pl-cat` decompresses several files at once, and prints them faster with `--unordered`. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the figures, the method and where other tools are faster.
 
 ## Install
 

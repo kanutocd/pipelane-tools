@@ -4,11 +4,11 @@
 
 Parallel grep, zcat and stats for rotated gzip logs.
 
-Searching 16 gzip files on 4 CPUs, `pl-grep` took 0.77 s where a `zgrep` loop took 5.00 s, and still printed matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo.
+`pl-grep` searches many files at once and still prints matches in file order ([benchmarks](#benchmarks)). [Install](#install) with Cargo or a prebuilt binary.
 
 The tools work like their Unix namesakes and are built on [pipelane](https://github.com/kanutocd/pipelane).
 
-**Status:** 0.5.0. All three tools search whole directories with `-r`, `pl-grep` and `pl-stat` share a large plain file between lanes, ordered `pl-grep` takes small files in groups, and all three filter files by name.
+All three tools search whole directories with `-r`, `pl-grep` and `pl-stat` share a large plain file between lanes, ordered `pl-grep` takes small files in groups, and all three filter files by name.
 
 | Binary    | Job                                                    |
 |-----------|--------------------------------------------------------|
@@ -85,7 +85,7 @@ pl-grep -ho '[0-9]+ms' app.log* | pl-stat --raw 'count by line'    # text, not J
 pl-stat 'count by path order by count desc limit 10' *.jsonl     # top ten
 ```
 
-- Lanes share a large plain file that is named as an argument. A gzip file is read by one lane.
+- Lanes share a large plain file. A gzip file is read by one lane.
 - `count` alone counts any lines. Fields need JSON Lines, and `a.b` reads nested objects.
 - A line that is not JSON, or lacks a field or has the wrong type in one, is left out of every aggregate. The number left out goes to stderr.
 - `pNN` is within 1% of the nearest-rank value.

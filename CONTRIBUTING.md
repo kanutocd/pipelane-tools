@@ -3,7 +3,7 @@
 You need Rust 1.85 or newer.
 
 ```sh
-scripts/check.sh          # formatting, lints, tests, docs
+scripts/check.sh          # formatting, lints, tests, docs; needs Python 3
 cargo run -p pipelane-grep
 ```
 

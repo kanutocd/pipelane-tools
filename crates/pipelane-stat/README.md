@@ -69,7 +69,7 @@ Exit status: 0 on success, 2 on error. Skipped lines are not an error.
 
 ## Speed
 
-On 4 CPUs with 16 gzip files of equal size (1 GiB of JSON log lines), `pl-stat` was **22× faster** than `zcat -f` piped to `angle-grinder` (4.26 s against 95.38 s). Only the counts per group were compared between the two. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the method and all results.
+`pl-stat` reads several files at once, and shares a large plain file between lanes. See the [benchmarks](https://github.com/kanutocd/pipelane-tools#benchmarks) for the figures, the method and where other tools are faster.
 
 ## Install
 
