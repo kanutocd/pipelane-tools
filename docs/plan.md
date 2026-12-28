@@ -140,7 +140,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 11: `-r` for `pl-cat` and `pl-stat`, then release 0.3
 - [X] Phase 12: less work for each file
 - [X] Phase 13: batch small files, then release 0.4
-- [ ] Phase 14: name filters on every file, then release 0.5
+- [X] Phase 14: name filters on every file, then release 0.5
 
 ## Phases
 
