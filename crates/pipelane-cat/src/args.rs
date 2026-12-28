@@ -12,18 +12,27 @@ Usage: pl-cat [OPTIONS] [FILE...]
 Print plain and gzip files, decompressed. With no FILE, or when FILE is -,
 read standard input.
 
-  -r, --recursive      print the files under directories; with no FILE, the current one
-      --include GLOB   only print files whose name matches; may repeat
-      --exclude GLOB   leave out files whose name matches; may repeat
+Files are decompressed in parallel and printed in the order given, unless
+--unordered is given. Gzip is detected by content, not by name.
+
+Examples:
+  pl-cat app.log*
+  pl-cat --rotated -n access.log*
+  pl-cat -r --include '*.log*' logs/
+
+Options:
+  -r, --recursive         print the files under directories; with no FILE, the current one
+      --include GLOB      only print files whose name matches; may repeat
+      --exclude GLOB      leave out files whose name matches; may repeat
       --exclude-dir GLOB  with -r, do not enter such directories; may repeat
-  -n                   number the output lines
-  -j, --jobs NUM       lanes to read with (default: CPUs)
-      --unordered      print lines as they are read
-      --rotated        print rotated logs oldest first
-      --buffer-mem N   memory for buffered output; K, M, G allowed (default: 64M)
-      --spill-dir DIR  where output past that goes (default: temporary directory)
-      --help           print this help
-      --version        print the version
+  -n                      number the output lines
+  -j, --jobs NUM          lanes to read with (default: CPUs)
+      --unordered         print lines as they are read
+      --rotated           print rotated logs oldest first
+      --buffer-mem N      memory for buffered output; K, M, G allowed (default: 64M)
+      --spill-dir DIR     where output past that goes (default: temporary directory)
+      --help              print this help
+      --version           print the version
 
 Exit status: 0 on success, 2 on error.
 ";

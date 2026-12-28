@@ -13,27 +13,37 @@ Usage: pl-grep [OPTIONS] PATTERN [FILE...]
 Search plain and gzip files for a regular expression (Rust `regex` syntax).
 With no FILE, or when FILE is -, read standard input.
 
-  -r, --recursive      search directories; with no FILE, the current one
-      --include GLOB   only search files whose name matches; may repeat
-      --exclude GLOB   leave out files whose name matches; may repeat
+With -F, PATTERN is plain text.
+Lines are printed in the order of the files unless --unordered is given.
+
+Examples:
+  pl-grep 'status=(500|502)' app.log*
+  pl-grep -r -i error logs/
+  pl-grep -ho '[0-9]+ms' app.log* | pl-stat --raw 'count by line'
+  pl-grep --rotated -v healthcheck access.log*
+
+Options:
+  -r, --recursive         search directories; with no FILE, the current one
+      --include GLOB      only search files whose name matches; may repeat
+      --exclude GLOB      leave out files whose name matches; may repeat
       --exclude-dir GLOB  with -r, do not enter such directories; may repeat
-  -i                   ignore case
-  -v                   select the lines that do not match
-  -F                   PATTERN is a fixed string, not a regular expression
-  -n                   print line numbers
-  -o                   print only the matches, each on its own line
-  -c                   print the number of matching lines in each file
-  -l                   print only the names of files with a match
-  -m NUM               stop each file after NUM matching lines
-  -q                   print nothing; exit 0 at the first match
-  -h                   do not print file names
-  -j, --jobs NUM       lanes to search with (default: CPUs)
-      --unordered      print lines as they are found
-      --rotated        search rotated logs oldest first
-      --buffer-mem N   memory for buffered output; K, M, G allowed (default: 64M)
-      --spill-dir DIR  where output past that goes (default: temporary directory)
-      --help           print this help
-      --version        print the version
+  -i                      ignore case
+  -v                      select the lines that do not match
+  -F                      PATTERN is a fixed string, not a regular expression
+  -n                      print line numbers
+  -o                      print only the matches, each on its own line
+  -c                      print the number of matching lines in each file
+  -l                      print only the names of files with a match
+  -m NUM                  stop each file after NUM matching lines
+  -q                      print nothing; exit 0 at the first match
+  -h                      do not print file names
+  -j, --jobs NUM          lanes to search with (default: CPUs)
+      --unordered         print lines as they are found
+      --rotated           search rotated logs oldest first
+      --buffer-mem N      memory for buffered output; K, M, G allowed (default: 64M)
+      --spill-dir DIR     where output past that goes (default: temporary directory)
+      --help              print this help
+      --version           print the version
 
 Exit status: 0 if a line was selected, 1 if none did, 2 on error.
 With -q, a match exits 0 even after an error.
