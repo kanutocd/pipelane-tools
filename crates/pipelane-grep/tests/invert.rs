@@ -15,9 +15,11 @@ fn run(program: &str, dir: &std::path::Path, args: &[&str]) -> io::Result<(Vec<u
 fn the_output_and_exit_status_are_those_of_zgrep() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     // Several blocks, with matches at different distances apart.
-    let large: String = (0..200_000)
+    let large = (0..200_000)
         .map(|i| format!("line {i} {}\n", if i % 7 == 0 { "hit" } else { "miss" }))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
+
     fs::write(dir.path().join("large"), &large)?;
     fs::write(dir.path().join("all"), "hit\nhit\n")?;
     fs::write(dir.path().join("unended"), "hit\nlast")?;
