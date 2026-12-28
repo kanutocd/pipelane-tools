@@ -326,3 +326,11 @@ From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/521
 - This changes behaviour: in 0.3 and 0.4, `-r --include '*.txt' a.log logs` reads `a.log`, and in 0.5 it does not. Cargo takes a patch release as compatible, so it is a minor release.
 - `--include` without `-r` stops being a usage error.
 - `--exclude` wins over `--include`. GNU `grep` lets their order decide.
+
+## 2026-12-29: 0.6 and 0.7 follow real investigations
+
+- 0.6 adds examples on public data, `pl-grep -v` and `-o`, and `pl-stat --raw`, `order by` and `limit`. Context lines wait for 0.7.
+- This reverses the rule of no sorting or limits in the `pl-stat` expression. "Top 10" is common enough to be one command. Filtering stays with `pl-grep`.
+- `order` needs `by` and a key, because a bare `desc` is ambiguous with several aggregates.
+- Raw lines need `--raw`. Exposing `line` implicitly would be ambiguous for JSON that has a `line` key.
+- Context output follows GNU `grep`, not a `zgrep` loop, so `--` also separates files. Context tests compare against `grep` on decompressed copies.

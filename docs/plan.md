@@ -112,13 +112,18 @@ pl-grep -h '"status":500' *.jsonl | pl-stat 'count by path'
 
 ```text
 expression = aggregate {"," aggregate} ["by" field {"," field}]
+             ["order" "by" key ["asc" | "desc"]] ["limit" N]
+key        = aggregate | field
 aggregate  = "count" | function "(" field ")"
 function   = "sum" | "avg" | "min" | "max" | "pNN"
 ```
 
-- No filtering, sorting or limits in the expression. Use `pl-grep`, `sort` and `head`.
+- No filtering in the expression. Use `pl-grep`.
+- `order by` (0.6) takes an aggregate or group field that appears in the expression, `asc` by default. Ties keep the group order.
+- `limit N` (0.6) has no default. Without `order by` it keeps the first N rows in group order. `--max-groups` still counts every group.
+- `--raw` (0.6) reads each line as text in the field `line`, without its `\n` or `\r\n`. No other field is allowed, and `line` is not a number.
 - Output is tab-separated with a header row, or JSON Lines with `--json`.
-- `count` alone counts any lines. Fields need JSON Lines, and a dot reaches into nested objects (`http.status`).
+- `count` alone counts any lines. Without `--raw`, fields need JSON Lines, and a dot reaches into nested objects (`http.status`).
 - A record missing a needed field, or holding a non-number where a number is needed, is skipped and reported.
 - Use `pl-grep -h` (no file names) when piping JSON from several files.
 
@@ -141,6 +146,11 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 12: less work for each file
 - [X] Phase 13: batch small files, then release 0.4
 - [X] Phase 14: name filters on every file, then release 0.5
+- [ ] Phase 15: examples on public data
+- [ ] Phase 16: `pl-grep -v`
+- [ ] Phase 17: `pl-grep -o`, and `pl-stat --raw`
+- [ ] Phase 18: `order by` and `limit`, then release 0.6
+- [ ] Phase 19: context lines, then release 0.7
 
 ## Phases
 
@@ -161,6 +171,11 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 12. Per-file cost    | Fewer reads, copies and lookups for each file | Same output; each change timed alone on the small-files set                                  |
 | 13. Batching and 0.4 | Lanes take small files in groups; release     | Same output and exit status; benchmarks published; released                                  |
 | 14. Filters and 0.5  | `--include`, `--exclude`, `--exclude-dir`     | Same files read as `grep` with the same filters; released                                    |
+| 15. Examples         | GH Archive and SSH showcases under `examples/` | Scripts run from a clean checkout; CI runs them on synthetic fixtures; no datasets committed |
+| 16. Invert           | `pl-grep -v`                                  | Same output and exit status as `zgrep -v`, also with `-c`, `-l`, `-m`, `-n` and `-q`         |
+| 17. Only matching    | `pl-grep -o`; `pl-stat --raw`                 | `-o` matches `zgrep -o`; the SSH example needs no `sed`                                      |
+| 18. Top N and 0.6    | `order by`, `limit`; release                  | Results match a serial pass; "top 10" is one command; examples use the released binaries     |
+| 19. Context and 0.7  | `-A`, `-B`, `-C`, `--no-group-separator`      | Same output as GNU `grep` on decompressed copies; released                                   |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -237,6 +252,18 @@ With tens of thousands of small files, the time goes on work done once per file 
 **Unlike `grep`,** `--exclude` wins over `--include` whatever their order.
 
 **Not in 0.5.** Globs on paths, ignore files and file type filters.
+
+## 0.6: investigations on public data
+
+The examples come first, and what is awkward in them drives the rest.
+
+**Invert.** Inverted output must be the same across block and lane boundaries. Test it against line-by-line matching first, and benchmark it, since `-v` often prints most of the input.
+
+**Only matching.** `-o` prints each non-empty match on its own line. `-c` still counts lines, and `-v -o` prints no text. With several files, piping into `pl-stat --raw` needs `-h`.
+
+## 0.7: context lines
+
+`--` separates groups that are not adjacent, including across files, with or without `-h`, as GNU `grep` does. `--no-group-separator` removes it. The first version reads on one lane when context is asked for, as `-n` does. With `--unordered`, a context group is never split.
 
 ## Benchmarks
 
