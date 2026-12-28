@@ -13,12 +13,14 @@ read standard input.
 
   EXPRESSION is one quoted argument: AGGREGATE[, ...] [by FIELD[, ...]]
   Aggregates: count, sum(f), avg(f), min(f), max(f), p1(f) to p99(f)
-  count alone counts any lines; fields need JSON Lines. a.b reads nested fields.
+  count alone counts any lines. Without --raw, fields need JSON Lines, and a.b
+  reads nested fields.
 
   -r, --recursive      read the files under directories; with no FILE, the current one
       --include GLOB   only read files whose name matches; may repeat
       --exclude GLOB   leave out files whose name matches; may repeat
       --exclude-dir GLOB  with -r, do not enter such directories; may repeat
+      --raw            read lines as text, in the field `line`
       --json           print JSON Lines instead of a tab-separated table
       --max-groups N   fail beyond this many groups (default: 10000)
   -j, --jobs NUM       lanes to read with (default: CPUs)
@@ -41,6 +43,7 @@ pub struct Args {
     pub lanes: Option<usize>,
     pub unordered: bool,
     pub rotated: bool,
+    pub raw: bool,
     pub json: bool,
     pub max_groups: usize,
 }
@@ -63,6 +66,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         lanes: None,
         unordered: false,
         rotated: false,
+        raw: false,
         json: false,
         max_groups: 10_000,
     };
@@ -86,6 +90,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                 "--include" => parsed.filter.include(&value()?)?,
                 "--exclude" => parsed.filter.exclude(&value()?)?,
                 "--exclude-dir" => parsed.filter.exclude_dir(&value()?)?,
+                "--raw" if attached.is_none() => parsed.raw = true,
                 "--json" if attached.is_none() => parsed.json = true,
                 "--unordered" if attached.is_none() => parsed.unordered = true,
                 "--rotated" if attached.is_none() => parsed.rotated = true,

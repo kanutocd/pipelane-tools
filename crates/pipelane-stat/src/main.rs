@@ -23,7 +23,11 @@ fn run() -> Result<u8, String> {
             }))
         }
     };
-    let expression = Arc::new(expr::parse(&args.expression)?);
+    let mut expression = expr::parse(&args.expression)?;
+    if args.raw {
+        expression = expression.into_raw()?;
+    }
+    let expression = Arc::new(expression);
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }

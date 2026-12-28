@@ -199,7 +199,9 @@ impl Summary {
         block: &[u8],
     ) -> Result<(), TooManyGroups> {
         for line in block.split_inclusive(|&b| b == b'\n') {
-            let (key, values) = if expression.needs_json() {
+            let (key, values) = if expression.raw && !expression.by.is_empty() {
+                (vec![text(line)], Vec::new())
+            } else if expression.needs_json() {
                 let Some(found) = read(expression, line) else {
                     self.skipped += 1;
                     continue;
@@ -247,6 +249,16 @@ impl Summary {
                 .or_insert_with(|| Group::new(expression));
         }
     }
+}
+
+/// A raw line as a key, without its `\n` or `\r\n`. Bytes that are not UTF-8
+/// are replaced.
+fn text(line: &[u8]) -> Key {
+    let line = match line.strip_suffix(b"\n") {
+        Some(line) => line.strip_suffix(b"\r").unwrap_or(line),
+        None => line,
+    };
+    Key::Text(String::from_utf8_lossy(line).into_owned())
 }
 
 /// The group and the field values of one line, if it has all of them.

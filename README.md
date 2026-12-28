@@ -62,11 +62,13 @@ pl-grep --rotated ' 500 ' access.log*          # oldest first
 pl-grep --unordered timeout app.log* | head    # lines as they are found
 pl-grep -ic error app.log*                     # matches per file, ignoring case
 pl-grep -v healthcheck app.log*                # lines that do not match
+pl-grep -ho 'req-[0-9a-f]+' app.log*           # only the matches
 ```
 
 `pl-grep --help` lists the options. It differs from `zgrep -E` in these ways:
 
 - Patterns use [Rust `regex` syntax](https://docs.rs/regex/latest/regex/#syntax), which has no back-references, for example.
+- With `-o`, of overlapping alternatives the first one wins, not the longest: `a|ab` prints `a`.
 - A binary file that is named is printed like text, not summarized as `binary file matches`.
 - A large plain file is searched on several lanes, except with `-n` or `-m`.
 - A line longer than 64 MiB is skipped and reported.
@@ -79,6 +81,7 @@ pl-grep -v healthcheck app.log*                # lines that do not match
 pl-stat count access.jsonl
 pl-stat 'count, avg(ms), p95(ms) by path' access.jsonl
 pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
+pl-grep -ho '[0-9]+ms' app.log* | pl-stat --raw 'count by line'    # text, not JSON
 ```
 
 - Lanes share a large plain file that is named as an argument. A gzip file is read by one lane.

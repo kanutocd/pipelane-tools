@@ -26,12 +26,26 @@ pub struct Expression {
     /// Each field that an aggregate reads, once.
     pub fields: Vec<String>,
     pub by: Vec<String>,
+    /// Lines are read as text in the field `line`, not as JSON.
+    pub raw: bool,
 }
 
 impl Expression {
     /// Whether lines have to be JSON: `count` alone counts any line.
     pub fn needs_json(&self) -> bool {
-        !self.fields.is_empty() || !self.by.is_empty()
+        !self.raw && (!self.fields.is_empty() || !self.by.is_empty())
+    }
+
+    /// Reads lines as text, as `--raw` does. Their only field is `line`.
+    pub fn into_raw(mut self) -> Result<Self, String> {
+        if let Some(field) = self.fields.iter().chain(&self.by).find(|f| *f != "line") {
+            return Err(format!("with --raw the only field is line, not {field}"));
+        }
+        if !self.fields.is_empty() {
+            return Err("with --raw, line is text and not a number".to_owned());
+        }
+        self.raw = true;
+        Ok(self)
     }
 }
 
@@ -82,6 +96,7 @@ pub fn parse(text: &str) -> Result<Expression, String> {
         aggregates: Vec::new(),
         fields: Vec::new(),
         by: Vec::new(),
+        raw: false,
     };
     loop {
         let name = tokens.next().ok_or("expected an aggregate")?;

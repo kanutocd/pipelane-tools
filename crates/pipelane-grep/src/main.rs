@@ -24,7 +24,8 @@ fn run() -> Result<u8, String> {
     };
     let pattern = matcher::Matcher::new(&source, args.ignore_case)
         .map_err(|e| e.to_string())?
-        .inverted(args.invert);
+        .inverted(args.invert)
+        .only_matching(args.only_matching);
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }

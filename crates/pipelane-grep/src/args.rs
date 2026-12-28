@@ -21,6 +21,7 @@ With no FILE, or when FILE is -, read standard input.
   -v                   select the lines that do not match
   -F                   PATTERN is a fixed string, not a regular expression
   -n                   print line numbers
+  -o                   print only the matches, each on its own line
   -c                   print the number of matching lines in each file
   -l                   print only the names of files with a match
   -m NUM               stop each file after NUM matching lines
@@ -43,6 +44,7 @@ pub struct Args {
     pub ignore_case: bool,
     pub fixed: bool,
     pub invert: bool,
+    pub only_matching: bool,
     pub options: Options,
     pub inputs: Vec<Input>,
     pub recursive: bool,
@@ -70,6 +72,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         ignore_case: false,
         fixed: false,
         invert: false,
+        only_matching: false,
         options: Options {
             output: Output::Lines,
             line_numbers: false,
@@ -127,6 +130,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                         'i' => parsed.ignore_case = true,
                         'F' => parsed.fixed = true,
                         'v' => parsed.invert = true,
+                        'o' => parsed.only_matching = true,
                         'n' => parsed.options.line_numbers = true,
                         'h' => parsed.options.no_names = true,
                         'c' => count = true,

@@ -21,6 +21,8 @@ pub struct Matcher {
     block: Option<meta::Regex>,
     /// Select the lines that do not match.
     invert: bool,
+    /// Return the matches of a selected line rather than the line.
+    only_matching: bool,
 }
 
 impl Matcher {
@@ -33,12 +35,20 @@ impl Matcher {
             line,
             block,
             invert: false,
+            only_matching: false,
         })
     }
 
     /// Selects the lines that do not match instead, as `-v` does.
     pub fn inverted(mut self, invert: bool) -> Self {
         self.invert = invert;
+        self
+    }
+
+    /// Returns each non-empty match on its own line, as `-o` does. Lines are
+    /// still selected and counted as before.
+    pub fn only_matching(mut self, only_matching: bool) -> Self {
+        self.only_matching = only_matching;
         self
     }
 
@@ -55,6 +65,7 @@ impl Matcher {
             block,
             limit,
             output,
+            only: self.only_matching.then_some(&self.line),
             out: Vec::new(),
             found: 0,
             number: output.and_then(|(_, first)| first),
@@ -108,6 +119,8 @@ struct Selected<'a> {
     block: &'a [u8],
     limit: u64,
     output: Option<(&'a [u8], Option<u64>)>,
+    /// Finds the parts of a line to return instead of the whole of it.
+    only: Option<&'a Regex>,
     out: Vec<u8>,
     found: u64,
     /// The number of the line at `counted`, if lines are numbered.
@@ -119,24 +132,41 @@ impl Selected<'_> {
     /// Takes the line from `start` to `end`.
     fn take(&mut self, start: usize, end: usize) {
         self.found += 1;
-        let Some((prefix, _)) = self.output else {
+        if self.output.is_none() {
             return;
-        };
-        self.out.extend_from_slice(prefix);
+        }
         if let Some(number) = &mut self.number {
             *number += newlines(&self.block[self.counted..start]);
             self.counted = start;
+        }
+        let line = &self.block[start..end];
+        match self.only {
+            None => self.push(line),
+            Some(regex) => {
+                for found in regex.find_iter(line).filter(|m| !m.is_empty()) {
+                    self.push(found.as_bytes());
+                }
+            }
+        }
+    }
+
+    /// Writes one line of output for the current line of the block.
+    fn push(&mut self, text: &[u8]) {
+        if let Some((prefix, _)) = self.output {
+            self.out.extend_from_slice(prefix);
+        }
+        if let Some(number) = self.number {
             self.out.extend_from_slice(format!("{number}:").as_bytes());
         }
-        self.out.extend_from_slice(&self.block[start..end]);
+        self.out.extend_from_slice(text);
         self.out.push(b'\n');
     }
 
     /// Takes the whole lines from `start` to `end`, up to the limit.
     fn take_all(&mut self, mut start: usize, end: usize) {
-        let plain = self
-            .output
-            .is_none_or(|(prefix, first)| prefix.is_empty() && first.is_none());
+        let plain = self.output.is_none_or(|(prefix, first)| {
+            prefix.is_empty() && first.is_none() && self.only.is_none()
+        });
         // With nothing to add to a line and no limit, they are copied at once.
         if plain && self.limit == u64::MAX {
             let lines = &self.block[start..end];
