@@ -5,3 +5,5 @@ cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+cargo build --locked --workspace
+PATH="${CARGO_TARGET_DIR:-$PWD/target}/debug:$PATH" sh examples/gharchive/test.sh

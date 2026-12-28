@@ -1,0 +1,13 @@
+## Events by type
+type	count
+IssuesEvent	1
+PushEvent	3
+WatchEvent	1
+
+## Pushes and the commits in them
+count	sum(payload.size)	max(payload.size)
+3	8	5
+
+## Pushes in each hour
+2015-01-01-0.json.gz:2
+2015-01-01-1.json.gz:1
