@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pl-grep -v` selects the lines that do not match.
+
 ## 0.5.0 - 2026-12-28
 
 Name filters.

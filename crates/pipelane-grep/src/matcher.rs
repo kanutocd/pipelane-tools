@@ -19,6 +19,8 @@ pub struct Matcher {
     line: Regex,
     /// Finds candidate lines in a block. `None` if that could miss one.
     block: Option<meta::Regex>,
+    /// Select the lines that do not match.
+    invert: bool,
 }
 
 impl Matcher {
@@ -27,10 +29,20 @@ impl Matcher {
             .case_insensitive(ignore_case)
             .build()?;
         let block = block_regex(pattern, ignore_case);
-        Ok(Self { line, block })
+        Ok(Self {
+            line,
+            block,
+            invert: false,
+        })
     }
 
-    /// Matches up to `limit` lines of a block and returns how many matched.
+    /// Selects the lines that do not match instead, as `-v` does.
+    pub fn inverted(mut self, invert: bool) -> Self {
+        self.invert = invert;
+        self
+    }
+
+    /// Selects up to `limit` lines of a block and returns how many it selected.
     /// With `output`, also returns them, each with the prefix, its line number
     /// if the first line's number is given, and a newline.
     pub fn scan(
@@ -39,19 +51,39 @@ impl Matcher {
         limit: u64,
         output: Option<(&[u8], Option<u64>)>,
     ) -> (Vec<u8>, u64) {
-        let mut out = Vec::new();
-        let mut found = 0;
-        // Lines before `counted` are included in `number`.
-        let mut number = output.and_then(|(_, first)| first);
-        let mut counted = 0;
+        let mut lines = Selected {
+            block,
+            limit,
+            output,
+            out: Vec::new(),
+            found: 0,
+            number: output.and_then(|(_, first)| first),
+            counted: 0,
+        };
+        // Where to look for the next match, which is the start of a line.
         let mut at = 0;
-        while found < limit && at < block.len() {
+        while lines.found < limit && at < block.len() {
+            let matched = self.next_match(block, at);
+            let (start, end) = matched.unwrap_or((block.len(), block.len()));
+            if self.invert {
+                // Every line up to the match is selected.
+                lines.take_all(at, start);
+            } else if matched.is_some() {
+                lines.take(start, end);
+            }
+            at = end + 1;
+        }
+        (lines.out, lines.found)
+    }
+
+    /// The bounds of the first matching line at or after `at`, without its
+    /// newline.
+    fn next_match(&self, block: &[u8], mut at: usize) -> Option<(usize, usize)> {
+        while at < block.len() {
             let start = match &self.block {
                 Some(candidates) => {
                     let input = Input::new(block).range(at..);
-                    let Some(hit) = candidates.search_half(&input) else {
-                        break;
-                    };
+                    let hit = candidates.search_half(&input)?;
                     // No match holds a newline, so it ends on its own line.
                     memchr::memrchr(b'\n', &block[at..hit.offset()]).map_or(at, |i| at + i + 1)
                 }
@@ -61,27 +93,73 @@ impl Matcher {
             if start == block.len() {
                 break;
             }
-            let end = memchr::memchr(b'\n', &block[start..]).map_or(block.len(), |i| start + i);
+            let end = line_end(block, start);
+            if self.line.is_match(&block[start..end]) {
+                return Some((start, end));
+            }
             at = end + 1;
-            let text = &block[start..end];
-            if !self.line.is_match(text) {
-                continue;
-            }
-            found += 1;
-            let Some((prefix, _)) = output else {
-                continue;
-            };
-            out.extend_from_slice(prefix);
-            if let Some(number) = &mut number {
-                *number += newlines(&block[counted..start]);
-                counted = start;
-                out.extend_from_slice(format!("{number}:").as_bytes());
-            }
-            out.extend_from_slice(text);
-            out.push(b'\n');
         }
-        (out, found)
+        None
     }
+}
+
+/// The lines of a block selected so far.
+struct Selected<'a> {
+    block: &'a [u8],
+    limit: u64,
+    output: Option<(&'a [u8], Option<u64>)>,
+    out: Vec<u8>,
+    found: u64,
+    /// The number of the line at `counted`, if lines are numbered.
+    number: Option<u64>,
+    counted: usize,
+}
+
+impl Selected<'_> {
+    /// Takes the line from `start` to `end`.
+    fn take(&mut self, start: usize, end: usize) {
+        self.found += 1;
+        let Some((prefix, _)) = self.output else {
+            return;
+        };
+        self.out.extend_from_slice(prefix);
+        if let Some(number) = &mut self.number {
+            *number += newlines(&self.block[self.counted..start]);
+            self.counted = start;
+            self.out.extend_from_slice(format!("{number}:").as_bytes());
+        }
+        self.out.extend_from_slice(&self.block[start..end]);
+        self.out.push(b'\n');
+    }
+
+    /// Takes the whole lines from `start` to `end`, up to the limit.
+    fn take_all(&mut self, mut start: usize, end: usize) {
+        let plain = self
+            .output
+            .is_none_or(|(prefix, first)| prefix.is_empty() && first.is_none());
+        // With nothing to add to a line and no limit, they are copied at once.
+        if plain && self.limit == u64::MAX {
+            let lines = &self.block[start..end];
+            let unended = lines.last().is_some_and(|&b| b != b'\n');
+            self.found += newlines(lines) + u64::from(unended);
+            if self.output.is_some() {
+                self.out.extend_from_slice(lines);
+                if unended {
+                    self.out.push(b'\n');
+                }
+            }
+            return;
+        }
+        while start < end && self.found < self.limit {
+            let stop = line_end(self.block, start);
+            self.take(start, stop);
+            start = stop + 1;
+        }
+    }
+}
+
+fn line_end(block: &[u8], start: usize) -> usize {
+    memchr::memchr(b'\n', &block[start..]).map_or(block.len(), |i| start + i)
 }
 
 pub fn newlines(bytes: &[u8]) -> u64 {
@@ -265,6 +343,46 @@ mod tests {
     fn a_rejected_match_across_lines_does_not_hide_the_next_line() -> Result<(), regex::Error> {
         let found = Matcher::new(r"a\s*b", false)?.scan(b"a\nb ab\n", u64::MAX, Some((b"", None)));
         assert_eq!(found, (b"b ab\n".to_vec(), 1));
+        Ok(())
+    }
+
+    #[test]
+    fn inverted_selects_the_lines_that_do_not_match() -> Result<(), regex::Error> {
+        for &pattern in BY_BLOCK.iter().chain(BY_LINE) {
+            let matcher = Matcher::new(pattern, false)?;
+            let inverted = matcher.clone().inverted(true);
+            for block in blocks() {
+                let lines: Vec<&[u8]> = block
+                    .split_inclusive(|&b| b == b'\n')
+                    .map(|l| l.strip_suffix(b"\n").unwrap_or(l))
+                    .collect();
+                for (limit, prefix, first) in [
+                    (u64::MAX, "", None),
+                    (u64::MAX, "p:", Some(7)),
+                    (2, "", None),
+                    (2, "p:", Some(7)),
+                ] {
+                    let expected: Vec<Vec<u8>> = (7..)
+                        .zip(&lines)
+                        .filter(|(_, line)| !matcher.line.is_match(line))
+                        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+                        .map(|(n, line)| {
+                            let number = first.map(|_| format!("{n}:")).unwrap_or_default();
+                            [prefix.as_bytes(), number.as_bytes(), line, b"\n"].concat()
+                        })
+                        .collect();
+                    let output = Some((prefix.as_bytes(), first));
+                    let count = expected.len() as u64;
+                    assert_eq!(
+                        inverted.scan(&block, limit, output),
+                        (expected.concat(), count),
+                        "{pattern:?} {limit} {:?}",
+                        String::from_utf8_lossy(&block)
+                    );
+                    assert_eq!(inverted.scan(&block, limit, None).1, count);
+                }
+            }
+        }
         Ok(())
     }
 

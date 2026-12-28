@@ -22,7 +22,9 @@ fn run() -> Result<u8, String> {
     } else {
         args.pattern
     };
-    let pattern = matcher::Matcher::new(&source, args.ignore_case).map_err(|e| e.to_string())?;
+    let pattern = matcher::Matcher::new(&source, args.ignore_case)
+        .map_err(|e| e.to_string())?
+        .inverted(args.invert);
     if cfg!(windows) {
         input::expand_wildcards(&mut args.inputs);
     }

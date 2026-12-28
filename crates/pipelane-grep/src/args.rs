@@ -18,6 +18,7 @@ With no FILE, or when FILE is -, read standard input.
       --exclude GLOB   leave out files whose name matches; may repeat
       --exclude-dir GLOB  with -r, do not enter such directories; may repeat
   -i                   ignore case
+  -v                   select the lines that do not match
   -F                   PATTERN is a fixed string, not a regular expression
   -n                   print line numbers
   -c                   print the number of matching lines in each file
@@ -33,7 +34,7 @@ With no FILE, or when FILE is -, read standard input.
       --help           print this help
       --version        print the version
 
-Exit status: 0 if a line matched, 1 if none did, 2 on error.
+Exit status: 0 if a line was selected, 1 if none did, 2 on error.
 With -q, a match exits 0 even after an error.
 ";
 
@@ -41,6 +42,7 @@ pub struct Args {
     pub pattern: String,
     pub ignore_case: bool,
     pub fixed: bool,
+    pub invert: bool,
     pub options: Options,
     pub inputs: Vec<Input>,
     pub recursive: bool,
@@ -67,6 +69,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         pattern: String::new(),
         ignore_case: false,
         fixed: false,
+        invert: false,
         options: Options {
             output: Output::Lines,
             line_numbers: false,
@@ -123,6 +126,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                         'r' => parsed.recursive = true,
                         'i' => parsed.ignore_case = true,
                         'F' => parsed.fixed = true,
+                        'v' => parsed.invert = true,
                         'n' => parsed.options.line_numbers = true,
                         'h' => parsed.options.no_names = true,
                         'c' => count = true,
