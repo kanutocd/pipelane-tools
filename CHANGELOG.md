@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-29
+
+Investigations on public data.
 
 - `pl-grep -v` selects the lines that do not match.
 - `pl-grep -o` prints each non-empty match on its own line. Where alternatives overlap it takes the first that matches, not the longest as `grep` does.
 - `pl-stat --raw` reads lines as text, in the field `line`.
 - `order by` and `limit` in `pl-stat` expressions.
-- An example on an OpenSSH log.
+- Examples on a day of GitHub events and on an OpenSSH log.
+- `--help` of all three tools is laid out with examples, and each crate README shows it.
 
 ## 0.5.0 - 2026-12-28
 
