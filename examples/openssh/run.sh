@@ -15,5 +15,4 @@ echo
 echo "## The ten addresses that failed most"
 pl-grep -h 'Failed password' "$@" |
     pl-grep -o '([0-9]{1,3}\.){3}[0-9]{1,3}' |
-    pl-stat --raw 'count by line' |
-    tail -n +2 | sort -k2,2nr -k1,1 | head -n 10
+    pl-stat --raw 'count by line order by count desc limit 10'

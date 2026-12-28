@@ -1,4 +1,5 @@
-//! The expression: `aggregate, ... [by field, ...]`.
+//! The expression: `aggregate, ... [by field, ...] [order by key [asc|desc]]
+//! [limit N]`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Function {
@@ -20,6 +21,21 @@ pub struct Aggregate {
     pub name: String,
 }
 
+/// The column that `order by` sorts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    /// Index into `Expression::by`.
+    Group(usize),
+    /// Index into `Expression::aggregates`.
+    Aggregate(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Order {
+    pub column: Column,
+    pub descending: bool,
+}
+
 #[derive(Debug)]
 pub struct Expression {
     pub aggregates: Vec<Aggregate>,
@@ -28,6 +44,8 @@ pub struct Expression {
     pub by: Vec<String>,
     /// Lines are read as text in the field `line`, not as JSON.
     pub raw: bool,
+    pub order: Option<Order>,
+    pub limit: Option<usize>,
 }
 
 impl Expression {
@@ -90,6 +108,50 @@ fn field<'a>(token: Option<&'a str>, after: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("expected a field name after {after}"))
 }
 
+/// Reads `[order by key [asc|desc]] [limit N]`, which ends an expression.
+fn clauses<'a>(
+    parsed: &mut Expression,
+    mut next: Option<&'a str>,
+    tokens: &mut impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
+    if next == Some("order") {
+        if tokens.next() != Some("by") {
+            return Err("expected order by".to_owned());
+        }
+        let mut key = field(tokens.next(), "order by")?.to_owned();
+        next = tokens.next();
+        if next == Some("(") {
+            let of = field(tokens.next(), "(")?;
+            if tokens.next() != Some(")") {
+                return Err(format!("expected ) after {of}"));
+            }
+            key = format!("{key}({of})");
+            next = tokens.next();
+        }
+        // Names are unique across both, so at most one of these is found.
+        let column = (parsed.by.iter().position(|f| *f == key).map(Column::Group))
+            .or_else(|| {
+                let found = parsed.aggregates.iter().position(|a| a.name == key);
+                found.map(Column::Aggregate)
+            })
+            .ok_or_else(|| format!("order by {key}: it is not in the expression"))?;
+        let descending = next == Some("desc");
+        if matches!(next, Some("asc" | "desc")) {
+            next = tokens.next();
+        }
+        parsed.order = Some(Order { column, descending });
+    }
+    if next == Some("limit") {
+        let limit = tokens.next().and_then(|n| n.parse().ok());
+        parsed.limit = Some(limit.ok_or("limit needs a number")?);
+        next = tokens.next();
+    }
+    match next {
+        None => Ok(()),
+        Some(other) => Err(format!("unexpected {other:?}")),
+    }
+}
+
 pub fn parse(text: &str) -> Result<Expression, String> {
     let mut tokens = tokens(text).into_iter();
     let mut parsed = Expression {
@@ -97,6 +159,8 @@ pub fn parse(text: &str) -> Result<Expression, String> {
         fields: Vec::new(),
         by: Vec::new(),
         raw: false,
+        order: None,
+        limit: None,
     };
     loop {
         let name = tokens.next().ok_or("expected an aggregate")?;
@@ -123,21 +187,23 @@ pub fn parse(text: &str) -> Result<Expression, String> {
         }
         parsed.aggregates.push(aggregate);
         match tokens.next() {
-            None => break,
             Some(",") => {}
             Some("by") => {
                 let mut after = "by";
-                loop {
+                let rest = loop {
                     parsed.by.push(field(tokens.next(), after)?.to_owned());
                     match tokens.next() {
-                        None => break,
                         Some(",") => after = ",",
-                        Some(other) => return Err(format!("unexpected {other:?}")),
+                        other => break other,
                     }
-                }
+                };
+                clauses(&mut parsed, rest, &mut tokens)?;
                 break;
             }
-            Some(other) => return Err(format!("unexpected {other:?}")),
+            other => {
+                clauses(&mut parsed, other, &mut tokens)?;
+                break;
+            }
         }
     }
     // Two columns of one name would make duplicate keys in the JSON output.

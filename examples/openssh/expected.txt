@@ -3,6 +3,7 @@ count
 6
 
 ## The ten addresses that failed most
+line	count
 192.0.2.7	3
 198.51.100.23	2
 203.0.113.5	1

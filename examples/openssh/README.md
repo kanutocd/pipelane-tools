@@ -9,7 +9,7 @@ sh fetch.sh    # one file into data/
 sh run.sh
 ```
 
-`pl-grep -o` takes the addresses out of the failed lines, and `pl-stat --raw` counts them. Sorting by count still needs `sort` and `head`.
+`pl-grep -o` takes the addresses out of the failed lines, and `pl-stat --raw` counts them. `order by` and `limit` keep the ten most frequent.
 
 The counts are of log lines. A `message repeated 5 times` line counts once. An address typed as a user name would be counted too.
 

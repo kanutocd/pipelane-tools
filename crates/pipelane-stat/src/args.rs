@@ -12,6 +12,7 @@ Summarize the lines of plain and gzip files. With no FILE, or when FILE is -,
 read standard input.
 
   EXPRESSION is one quoted argument: AGGREGATE[, ...] [by FIELD[, ...]]
+  [order by KEY [asc|desc]] [limit N], where KEY is one of its columns
   Aggregates: count, sum(f), avg(f), min(f), max(f), p1(f) to p99(f)
   count alone counts any lines. Without --raw, fields need JSON Lines, and a.b
   reads nested fields.

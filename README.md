@@ -82,6 +82,7 @@ pl-stat count access.jsonl
 pl-stat 'count, avg(ms), p95(ms) by path' access.jsonl
 pl-grep -h '"status":500' *.jsonl | pl-stat --json 'count by path'
 pl-grep -ho '[0-9]+ms' app.log* | pl-stat --raw 'count by line'    # text, not JSON
+pl-stat 'count by path order by count desc limit 10' *.jsonl     # top ten
 ```
 
 - Lanes share a large plain file that is named as an argument. A gzip file is read by one lane.

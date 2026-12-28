@@ -5,6 +5,7 @@
 - `pl-grep -v` selects the lines that do not match.
 - `pl-grep -o` prints each non-empty match on its own line. Where alternatives overlap it takes the first that matches, not the longest as `grep` does.
 - `pl-stat --raw` reads lines as text, in the field `line`.
+- `order by` and `limit` in `pl-stat` expressions.
 - An example on an OpenSSH log.
 
 ## 0.5.0 - 2026-12-28

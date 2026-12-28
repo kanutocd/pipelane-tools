@@ -1,8 +1,9 @@
 //! The table: tab-separated with a header, or JSON Lines.
 
-use crate::expr::Expression;
-use crate::summary::{Key, Summary};
+use crate::expr::{Column, Expression};
+use crate::summary::{Group, Key, Summary};
 use serde_json::Value;
+use std::cmp::Ordering;
 use std::io::{self, Write};
 
 fn number(value: Option<f64>) -> String {
@@ -33,6 +34,44 @@ fn json(key: &Key) -> String {
     }
 }
 
+/// The groups in the order to print them, no more than the limit.
+fn rows<'a>(expression: &Expression, summary: &'a Summary) -> Vec<(&'a Vec<Key>, &'a Group)> {
+    let mut rows: Vec<_> = summary.groups.iter().collect();
+    if let Some(order) = expression.order {
+        // The sort is stable, so ties keep the group order either way.
+        let directed = |ordering: Ordering| {
+            if order.descending {
+                ordering.reverse()
+            } else {
+                ordering
+            }
+        };
+        match order.column {
+            Column::Group(at) => rows.sort_by(|a, b| directed(a.0[at].cmp(&b.0[at]))),
+            Column::Aggregate(at) => {
+                let aggregate = &expression.aggregates[at];
+                let mut valued: Vec<_> = rows
+                    .into_iter()
+                    .map(|row| {
+                        let value = row.1.value(aggregate.function, aggregate.field);
+                        // Adding zero turns -0 into 0, so that they tie.
+                        (value.map(|v| v + 0.0), row)
+                    })
+                    .collect();
+                valued.sort_by(|a, b| {
+                    directed(match (a.0, b.0) {
+                        (Some(a), Some(b)) => a.total_cmp(&b),
+                        (a, b) => a.is_some().cmp(&b.is_some()),
+                    })
+                });
+                rows = valued.into_iter().map(|(_, row)| row).collect();
+            }
+        }
+    }
+    rows.truncate(expression.limit.unwrap_or(usize::MAX));
+    rows
+}
+
 pub fn write(
     out: &mut impl Write,
     expression: &Expression,
@@ -48,7 +87,7 @@ pub fn write(
     if !as_json {
         writeln!(out, "{}", names.join("\t"))?;
     }
-    for (keys, group) in &summary.groups {
+    for (keys, group) in rows(expression, summary) {
         let values = expression
             .aggregates
             .iter()
