@@ -1,6 +1,6 @@
 # Architecture
 
-How `pl-cat`, `pl-grep` and `pl-stat` run, as of 0.6.0. For why they work this way, see [docs/decisions.md](decisions.md). The threads and channels underneath come from [pipelane](https://github.com/kanutocd/pipelane/blob/main/project-docs/ARCHITECTURE.md).
+How `pl-cat`, `pl-grep` and `pl-stat` run, as of 0.7.0. For why they work this way, see [docs/decisions.md](decisions.md). The threads and channels underneath come from [pipelane](https://github.com/kanutocd/pipelane/blob/main/project-docs/ARCHITECTURE.md).
 
 ## Crates
 

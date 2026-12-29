@@ -148,59 +148,59 @@ How `pl-cat`, `pl-grep` and `pl-stat` did against the tool usually used for the 
 
 | Job | Compared with | The `pl-` tool was |
 |---|---|---|
-| Search 16 gzip files, in file order | `zgrep` loop | **2.5–7.1× faster** |
-| Search 16 gzip files, in file order | `rg -z --sort path` | **2.5–7.0× faster** |
+| Search 16 gzip files, in file order | `zgrep` loop | **2.4–6.9× faster** |
+| Search 16 gzip files, in file order | `rg -z --sort path` | **2.4–6.9× faster** |
 | Search 16 gzip files, any order | `rg -z` | **2.0–2.7× faster** |
-| Decompress 16 gzip files, in order | `zcat -f` | **2.8–3.8× faster** |
-| Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **13–20× faster** |
-| Search 16 plain files, in file order | `rg --sort path` | **1.6–3.6× faster** |
-| Search 16 plain files, any order | `rg` | from 1.1× slower to even |
-| Search one plain file, rare literal | `rg` | **1.4× faster** |
-| Search one plain file, frequent literal or regex | `rg` | **2.1–2.9× faster** |
+| Decompress 16 gzip files, in order | `zcat -f` | **2.7–3.6× faster** |
+| Aggregate 16 gzip files of JSON | `zcat -f \| agrind` | **14–20× faster** |
+| Search 16 plain files, in file order | `rg --sort path` | **1.6–3.8× faster** |
+| Search 16 plain files, any order | `rg` | from 1.4× slower to 1.1× faster |
+| Search one plain file, rare literal | `rg` | **1.1× faster** |
+| Search one plain file, frequent literal or regex | `rg` | **1.9–3.2× faster** |
 | Search 20,000 small files with `-r` | `grep -r` | 1.4× slower |
 
 ### Gzip files
 
-From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52392987883) of 0.6.0 over 1 GiB of text in 16 gzip files. "Similar" means files of equal size; "one big" means the oldest file holds half.
+From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/52487127265) of 0.7.0 over 1 GiB of text in 16 gzip files. "Similar" means files of equal size; "one big" means the oldest file holds half.
 
 | Searching gzip files  | Similar, rare | Similar, frequent | One big, rare | One big, frequent |
 |-----------------------|---------------|-------------------|---------------|-------------------|
-| `zgrep` loop          | 4.20          | 4.23              | 4.13          | 4.11              |
-| `rg -z --sort path`   | 4.12          | 4.23              | 4.09          | 4.06              |
-| `pl-grep`             | 0.59          | 1.14              | 1.14          | 1.64              |
-| `rg -z` (unordered)   | 1.24          | 1.61              | 2.59          | 2.90              |
-| `pl-grep --unordered` | 0.57          | 0.82              | 0.97          | 1.24              |
+| `zgrep` loop          | 4.91          | 4.97              | 4.93          | 4.96              |
+| `rg -z --sort path`   | 4.87          | 4.93              | 4.90          | 4.97              |
+| `pl-grep`             | 0.71          | 1.33              | 1.39          | 2.04              |
+| `rg -z` (unordered)   | 1.87          | 2.08              | 3.30          | 3.60              |
+| `pl-grep --unordered` | 0.71          | 1.04              | 1.22          | 1.58              |
 
 | Decompressing and aggregating | Similar | One big |
 |-------------------------------|---------|---------|
-| `zcat -f`                     | 4.50    | 4.23    |
-| `pl-cat`                      | 1.18    | 1.53    |
-| `pl-cat --unordered`          | 0.69    | 1.04    |
-| `zcat -f \| agrind`           | 61.39   | 77.42   |
-| `pl-stat`                     | 3.12    | 5.75    |
+| `zcat -f`                     | 5.03    | 4.96    |
+| `pl-cat`                      | 1.39    | 1.81    |
+| `pl-cat --unordered`          | 0.83    | 1.28    |
+| `zcat -f \| agrind`           | 86.60   | 105.59  |
+| `pl-stat`                     | 4.30    | 7.73    |
 
 `rg -z` decompresses with an external `gzip` process for each file. ripgrep is Ubuntu 24.04's package (14.1.0), and angle-grinder is 0.19.5. Only the counts per group were compared between `pl-stat` and `agrind`, and the data has six groups.
 
 ### Many small files
 
-From the same run, over 20,000 small JSON logs. **`grep -r` and unsorted `rg` are still faster here.** With the files named, all three tools were within 0.01 s of 0.5.0.
+From the same run, over 20,000 small JSON logs. **`grep -r` and unsorted `rg` are still faster here.** With the files named, `pl-grep` and `pl-stat` were within 0.01 s of 0.6.0. `pl-cat` has not changed since then, so its 0.04 s difference is run-to-run noise.
 
 | 20,000 small files           | Seconds |
 |------------------------------|---------|
-| `grep -r`, search            | 0.11    |
-| `rg`, search                 | 0.08    |
-| `rg --sort path`, search     | 0.22    |
-| `pl-grep -r`                 | 0.15    |
-| `pl-grep -r --unordered`     | 0.13    |
-| `pl-grep`, files named       | 0.12    |
-| `pl-grep` 0.5.0, files named | 0.12    |
-| `find \| sort \| xargs cat`  | 0.13    |
-| `pl-cat -r`                  | 0.22    |
-| `pl-cat`, files named        | 0.20    |
-| `pl-cat` 0.5.0, files named  | 0.20    |
-| `pl-stat -r`                 | 0.28    |
-| `pl-stat`, files named       | 0.27    |
-| `pl-stat` 0.5.0, files named | 0.27    |
+| `grep -r`, search            | 0.14    |
+| `rg`, search                 | 0.11    |
+| `rg --sort path`, search     | 0.28    |
+| `pl-grep -r`                 | 0.20    |
+| `pl-grep -r --unordered`     | 0.17    |
+| `pl-grep`, files named       | 0.16    |
+| `pl-grep` 0.6.0, files named | 0.16    |
+| `find \| sort \| xargs cat`  | 0.16    |
+| `pl-cat -r`                  | 0.29    |
+| `pl-cat`, files named        | 0.23    |
+| `pl-cat` 0.6.0, files named  | 0.27    |
+| `pl-stat -r`                 | 0.35    |
+| `pl-stat`, files named       | 0.33    |
+| `pl-stat` 0.6.0, files named | 0.34    |
 
 ### Uncompressed text
 
@@ -208,23 +208,23 @@ From the same run, over 1 GiB of text. The regular expression is `"status":(404|
 
 | 16 files              | Rare literal | Frequent literal | Regular expression |
 |-----------------------|--------------|------------------|--------------------|
-| `rg`                  | 0.04         | 0.38             | 0.14               |
-| `pl-grep --unordered` | 0.04         | 0.38             | 0.16               |
-| `rg --sort path`      | 0.08         | 1.36             | 0.42               |
-| `pl-grep`             | 0.05         | 0.38             | 0.18               |
-| `pl-grep -j1`         | 0.10         | 0.68             | 0.44               |
+| `rg`                  | 0.05         | 0.49             | 0.18               |
+| `pl-grep --unordered` | 0.07         | 0.45             | 0.22               |
+| `rg --sort path`      | 0.13         | 1.76             | 0.51               |
+| `pl-grep`             | 0.08         | 0.46             | 0.24               |
+| `pl-grep -j1`         | 0.16         | 0.90             | 0.56               |
 
 | One file                          | Rare literal | Frequent literal | Regular expression |
 |-----------------------------------|--------------|------------------|--------------------|
-| `rg FILE`                         | 0.07         | 1.00             | 0.37               |
-| `pl-grep FILE`                    | 0.05         | 0.35             | 0.18               |
-| `cat FILE \| rg`                  | 0.33         | 1.07             | 0.49               |
-| `cat FILE \| pl-grep`             | 0.30         | 0.58             | 0.44               |
-| `cat FILE \| pl-grep --unordered` | 0.29         | 0.45             | 0.33               |
+| `rg FILE`                         | 0.08         | 1.38             | 0.43               |
+| `pl-grep FILE`                    | 0.07         | 0.43             | 0.23               |
+| `cat FILE \| rg`                  | 0.45         | 1.42             | 0.56               |
+| `cat FILE \| pl-grep`             | 0.42         | 0.79             | 0.60               |
+| `cat FILE \| pl-grep --unordered` | 0.41         | 0.58             | 0.45               |
 
-On 16 files, `pl-grep` is ahead when both tools keep file order. When neither does, they tie on both literals and `rg` is ahead on the regular expression. On one large file, `pl-grep` shares the file between lanes where `rg` uses one core.
+On 16 files, `pl-grep` is ahead when both tools keep file order. When neither does, `rg` is ahead on the rare literal and the regular expression, and `pl-grep` on the frequent literal. On one large file, `pl-grep` shares the file between lanes where `rg` uses one core.
 
-`pl-stat` took 2.59 s on the one file with default lanes, and 7.07 s with `-j1`.
+`pl-stat` took 3.67 s on the one file with default lanes, and 9.94 s with `-j1`.
 
 Not measured: data larger than memory, uncached reads, and directory trees larger than the one above. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`. To run single tables, use `--only`, as in `--only single.frequent`; `--list` prints their keys.
 
