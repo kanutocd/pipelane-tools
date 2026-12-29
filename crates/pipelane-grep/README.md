@@ -41,6 +41,10 @@ Options:
   -F                      PATTERN is a fixed string, not a regular expression
   -n                      print line numbers
   -o                      print only the matches, each on its own line
+  -A NUM                  also print NUM lines after each selected line
+  -B NUM                  also print NUM lines before it
+  -C NUM                  both; -A and -B override it
+      --no-group-separator  no -- between groups of lines
   -c                      print the number of matching lines in each file
   -l                      print only the names of files with a match
   -m NUM                  stop each file after NUM matching lines

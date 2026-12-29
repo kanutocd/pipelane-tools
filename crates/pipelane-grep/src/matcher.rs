@@ -16,13 +16,13 @@ const SIZE_LIMIT: usize = 10 << 20;
 #[derive(Clone)]
 pub struct Matcher {
     /// Matches one line, without its newline. This decides.
-    line: Regex,
+    pub(crate) line: Regex,
     /// Finds candidate lines in a block. `None` if that could miss one.
     block: Option<meta::Regex>,
     /// Select the lines that do not match.
-    invert: bool,
+    pub(crate) invert: bool,
     /// Return the matches of a selected line rather than the line.
-    only_matching: bool,
+    pub(crate) only_matching: bool,
 }
 
 impl Matcher {
@@ -89,7 +89,7 @@ impl Matcher {
 
     /// The bounds of the first matching line at or after `at`, without its
     /// newline.
-    fn next_match(&self, block: &[u8], mut at: usize) -> Option<(usize, usize)> {
+    pub(crate) fn next_match(&self, block: &[u8], mut at: usize) -> Option<(usize, usize)> {
         while at < block.len() {
             let start = match &self.block {
                 Some(candidates) => {

@@ -1,5 +1,6 @@
 //! Command line parsing.
 
+use crate::context::Around;
 use crate::search::{Options, Output};
 use pipelane_tools_core::args::{jobs, size, value};
 use pipelane_tools_core::input::Input;
@@ -32,6 +33,10 @@ Options:
   -F                      PATTERN is a fixed string, not a regular expression
   -n                      print line numbers
   -o                      print only the matches, each on its own line
+  -A NUM                  also print NUM lines after each selected line
+  -B NUM                  also print NUM lines before it
+  -C NUM                  both; -A and -B override it
+      --no-group-separator  no -- between groups of lines
   -c                      print the number of matching lines in each file
   -l                      print only the names of files with a match
   -m NUM                  stop each file after NUM matching lines
@@ -68,6 +73,8 @@ pub struct Args {
     pub spill_dir: Option<PathBuf>,
 }
 
+// One is made in a run, so the size of `Search` does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
     Search(Args),
     Help,
@@ -88,6 +95,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             line_numbers: false,
             max_count: u64::MAX,
             no_names: false,
+            around: None,
         },
         inputs: Vec::new(),
         recursive: false,
@@ -101,6 +109,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     };
     let (mut count, mut names, mut quiet) = (false, false, false);
     let mut options = true;
+    let (mut before, mut after, mut both) = (None, None, None);
+    let mut separator = true;
     while let Some(arg) = args.next() {
         let bytes = arg.as_encoded_bytes();
         if options && bytes.len() > 1 && bytes[0] == b'-' {
@@ -124,6 +134,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                     "--include" => parsed.filter.include(&value()?)?,
                     "--exclude" => parsed.filter.exclude(&value()?)?,
                     "--exclude-dir" => parsed.filter.exclude_dir(&value()?)?,
+                    "--after-context" => after = Some(lines(name, &value()?)?),
+                    "--before-context" => before = Some(lines(name, &value()?)?),
+                    "--context" => both = Some(lines(name, &value()?)?),
+                    "--no-group-separator" if attached.is_none() => separator = false,
                     "--unordered" if attached.is_none() => parsed.unordered = true,
                     "--rotated" if attached.is_none() => parsed.rotated = true,
                     "--help" if attached.is_none() => return Ok(Command::Help),
@@ -149,6 +163,18 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
                         'm' => {
                             let value = value("-m", attached, &mut args)?;
                             parsed.options.max_count = max_count(&value)?;
+                            break;
+                        }
+                        'A' => {
+                            after = Some(lines("-A", &value("-A", attached, &mut args)?)?);
+                            break;
+                        }
+                        'B' => {
+                            before = Some(lines("-B", &value("-B", attached, &mut args)?)?);
+                            break;
+                        }
+                        'C' => {
+                            both = Some(lines("-C", &value("-C", attached, &mut args)?)?);
                             break;
                         }
                         'j' => {
@@ -177,6 +203,14 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         (.., true) => Output::Count,
         _ => Output::Lines,
     };
+    // As in `grep`, -A and -B beat -C, wherever each one is.
+    if before.or(after).or(both).is_some() {
+        parsed.options.around = Some(Around {
+            before: before.or(both).unwrap_or(0),
+            after: after.or(both).unwrap_or(0),
+            separator,
+        });
+    }
     parsed.pattern = pattern.ok_or("no pattern given")?;
     if !parsed.recursive && parsed.filter.excludes_directories() {
         return Err("--exclude-dir needs -r".to_owned());
@@ -190,6 +224,13 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         });
     }
     Ok(Command::Search(parsed))
+}
+
+fn lines(option: &str, value: &OsString) -> Result<u64, String> {
+    value
+        .to_str()
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| format!("{option} needs a number, not {value:?}"))
 }
 
 fn max_count(value: &OsString) -> Result<u64, String> {

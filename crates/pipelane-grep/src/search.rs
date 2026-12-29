@@ -1,11 +1,12 @@
 //! The pipelines. Ordered mode buffers each input and lets the one that is next
 //! in line write directly; unordered mode writes chunks as they are ready.
 
+use crate::context::{Around, Context, SEPARATOR};
 use crate::matcher::{newlines, Matcher};
 use pipelane::stream;
 use pipelane_tools_core::input::{Blocks, Input};
 use pipelane_tools_core::ordered::{write_in_groups, Chunk, Finished};
-use pipelane_tools_core::output::stdout;
+use pipelane_tools_core::output::{stdout, Stdout};
 use pipelane_tools_core::segments::{split, Segment, SEGMENT};
 use pipelane_tools_core::spill::Budget;
 use std::io::{self, Write};
@@ -32,6 +33,8 @@ pub struct Options {
     /// Matching lines to stop after, in each input.
     pub max_count: u64,
     pub no_names: bool,
+    /// `-A`, `-B` or `-C`.
+    pub around: Option<Around>,
 }
 
 impl Options {
@@ -43,15 +46,22 @@ impl Options {
         }
     }
 
+    /// The context to print, which only the lines themselves can have.
+    fn context(&self) -> Option<Around> {
+        self.around.filter(|_| self.output == Output::Lines)
+    }
+
     /// Whether reading has to stop as soon as the answer is known.
     fn stops_early(&self) -> bool {
         self.limit() != u64::MAX
     }
 
-    /// Whether large files may be searched in segments. Line numbers need the
-    /// lines before, and `-m` the matches before.
+    /// Whether large files may be searched in segments. Line numbers and
+    /// context need the lines before, and `-m` the matches before.
     fn may_split(&self) -> bool {
-        self.max_count == u64::MAX && !(self.line_numbers && self.output == Output::Lines)
+        self.max_count == u64::MAX
+            && self.context().is_none()
+            && !(self.line_numbers && self.output == Output::Lines)
     }
 }
 
@@ -121,6 +131,29 @@ fn write(chunk: &[u8]) -> io::Result<()> {
     out.flush()
 }
 
+/// Standard output without the first of the context separators, which has no
+/// group before it to be separated from.
+struct Separated {
+    out: Stdout,
+    /// Bytes of it still to drop, shared by every writer.
+    drop: Arc<AtomicUsize>,
+}
+
+impl Write for Separated {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let dropped = self.drop.load(Ordering::Acquire).min(bytes.len());
+        if dropped > 0 {
+            self.drop.fetch_sub(dropped, Ordering::AcqRel);
+            return Ok(dropped);
+        }
+        self.out.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
 /// What the segments of one file find between them.
 struct Tally {
     /// Segments not yet finished. The last one prints the count or the name,
@@ -157,6 +190,8 @@ struct Matches {
     /// Number of the next line.
     line: u64,
     found: u64,
+    /// Set if context is printed, which then does all the output.
+    context: Option<Context>,
     finished: bool,
     stop: Arc<AtomicBool>,
 }
@@ -247,13 +282,17 @@ impl Iterator for Matches {
                 return None;
             }
         }
-        if self.found < limit && !self.answered() {
+        let owes = self.context.as_ref().is_some_and(Context::owes);
+        if (self.found < limit || owes) && !self.answered() {
             match self.blocks.as_mut().and_then(Iterator::next) {
                 Some(Ok(block)) => {
                     let number = self.options.line_numbers.then_some(self.line);
                     let lines = (self.options.output == Output::Lines)
                         .then_some((&self.prefix[..], number));
-                    let (bytes, found) = self.pattern.scan(&block, limit - self.found, lines);
+                    let (bytes, found) = match &mut self.context {
+                        None => self.pattern.scan(&block, limit - self.found, lines),
+                        Some(context) => context.scan(&self.pattern, &block, limit - self.found),
+                    };
                     self.found += found;
                     if let Some(tally) = &self.job.tally {
                         tally.found.fetch_add(found, Ordering::AcqRel);
@@ -268,6 +307,9 @@ impl Iterator for Matches {
                 }
                 Some(Err(error)) => {
                     self.line += 1; // a skipped line still has a number
+                    if let Some(context) = &mut self.context {
+                        context.skip();
+                    }
                     return Some(Err(self.error(&error)));
                 }
                 None => {}
@@ -347,7 +389,8 @@ impl Search {
         }
         // Lanes that share stdin read ahead of each other, so a search that must
         // stop at a match reads it in one lane, like a file.
-        if matches!(inputs[..], [Input::Stdin]) && !self.options.stops_early() {
+        let one_lane = self.options.stops_early() || self.options.context().is_some();
+        if matches!(inputs[..], [Input::Stdin]) && !one_lane {
             self.stdin(unordered, &mut report);
         } else {
             self.files(inputs, unordered, &mut report);
@@ -434,7 +477,12 @@ impl Search {
                 prefix = job.segment.input().label();
                 prefix.push(b':');
             }
+            let context = options.context().map(|around| {
+                let name = prefix.strip_suffix(b":").unwrap_or_default().to_vec();
+                Context::new(around, options.line_numbers, name)
+            });
             Matches {
+                context,
                 job,
                 opened: false,
                 blocks: None,
@@ -449,7 +497,10 @@ impl Search {
             }
         };
         // `-q` prints nothing, so any order will do and the first match ends it.
-        if unordered || options.output == Output::Quiet {
+        // A group of context lines must not be split by another input's, so
+        // with context the output is ordered even if that was not asked.
+        let context = options.context();
+        if (unordered && context.is_none()) || options.output == Output::Quiet {
             stream(jobs)
                 .flat_pipe_n(lanes, move |input| {
                     open(input)
@@ -474,7 +525,17 @@ impl Search {
             let stop = Arc::clone(&report.stop);
             let groups = group(jobs, GROUP);
             let lanes = lanes.min(groups.len());
-            write_in_groups(groups, lanes, budget, stop, open, stdout, |done| {
+            let separated = context.is_some_and(|around| around.separator);
+            let drop = Arc::new(AtomicUsize::new(if separated {
+                SEPARATOR.len()
+            } else {
+                0
+            }));
+            let out = move || Separated {
+                out: stdout(),
+                drop: Arc::clone(&drop),
+            };
+            write_in_groups(groups, lanes, budget, stop, open, out, |done| {
                 report.finished(done);
             });
         }

@@ -50,11 +50,11 @@ What a lane takes as one unit of work differs by tool:
 | Tool                             | Unit                                                           |
 |----------------------------------|----------------------------------------------------------------|
 | `pl-cat`                         | An input                                                       |
-| `pl-grep`, ordered               | A group of up to 16 small files, or one segment or other input |
+| `pl-grep`, ordered or context    | A group of up to 16 small files, or one segment or other input |
 | `pl-grep`, `--unordered` or `-q` | One segment or input                                           |
 | `pl-stat`                        | A segment or other input                                       |
 
-A plain regular file longer than 8 MiB is cut into segments of about that size, whatever `-j` is. A line belongs to the segment it starts in. Gzip files, stdin and pipes are not split, and `pl-grep` does not split with `-m`, or with `-n` when it prints lines. A file is small at 64 KiB or less, as stored.
+A plain regular file longer than 8 MiB is cut into segments of about that size, whatever `-j` is. A line belongs to the segment it starts in. Gzip files, stdin and pipes are not split, and `pl-grep` does not split with `-m` or context, or with `-n` when it prints lines. A file is small at 64 KiB or less, as stored.
 
 ## Reading
 
@@ -121,6 +121,8 @@ With `-v`, the lines after the last match are selected too. Each run of selected
 `-o` changes only what is printed: each non-empty match of a selected line, on its own line, with the same file name and line number as the line. Counts, `-m` and the exit status still go by selected lines. With `-v` and `-o` together, nothing is printed from the lines. Where alternatives overlap, `-o` takes the first that matches, not the longest as `grep` does.
 
 The segments of a split file share a tally. The last one to finish prints the file's `-c` count or `-l` name.
+
+With `-A`, `-B` or `-C`, `context.rs` does the output instead, and keeps the last lines of a block for the next. Each group of lines starts with `--`, and the writer of standard output drops the first one, so groups are separated across files too. A group must not be split by another file's output, so `--unordered` is ignored.
 
 ## pl-stat
 

@@ -63,6 +63,7 @@ pl-grep --unordered timeout app.log* | head    # lines as they are found
 pl-grep -ic error app.log*                     # matches per file, ignoring case
 pl-grep -v healthcheck app.log*                # lines that do not match
 pl-grep -ho 'req-[0-9a-f]+' app.log*           # only the matches
+pl-grep -C3 panic app.log*                      # with 3 lines around each
 ```
 
 `pl-grep --help` lists the options. It differs from `zgrep -E` in these ways:

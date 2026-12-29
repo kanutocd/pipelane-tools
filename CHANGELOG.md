@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pl-grep -A`, `-B`, `-C` and `--no-group-separator` print context lines, as GNU `grep` does. A file is then searched on one lane, and `--unordered` output is ordered.
+
 ## 0.6.0 - 2026-12-29
 
 Investigations on public data.

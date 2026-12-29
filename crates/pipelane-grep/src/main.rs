@@ -1,6 +1,7 @@
 //! `pl-grep`: search plain and gzip files. See `docs/plan.md`.
 
 mod args;
+mod context;
 mod matcher;
 mod search;
 
