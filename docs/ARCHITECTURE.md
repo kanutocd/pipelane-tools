@@ -1,6 +1,6 @@
 # Architecture
 
-How `pl-cat`, `pl-grep` and `pl-stat` run, as of 0.6.0. For why they work this way, see [docs/decisions.md](docs/decisions.md). The threads and channels underneath come from [pipelane](https://github.com/kanutocd/pipelane).
+How `pl-cat`, `pl-grep` and `pl-stat` run, as of 0.6.0. For why they work this way, see [docs/decisions.md](docs/decisions.md). The threads and channels underneath come from [pipelane](https://github.com/kanutocd/pipelane/blob/main/project-docs/ARCHITECTURE.md).
 
 ## Crates
 
@@ -17,17 +17,17 @@ flowchart TB
 
 Code moves into the core when a second binary needs it.
 
-| Core module | Job |
-|---|---|
-| `args` | Values of `-j` and `--buffer-mem` |
-| `walk` | `-r`, `--include`, `--exclude`, `--exclude-dir` |
-| `rotation` | `--rotated`: each rotation family oldest first |
-| `input` | Opening inputs, gzip and binary detection, line-aligned blocks |
-| `gzip` | Decompressing every member of a gzip stream |
-| `segments` | Cutting large plain files into ranges |
-| `ordered` | Writing results in input order |
-| `spill` | Buffers with a shared memory budget and temporary files |
-| `output` | Standard output, including the Windows console |
+| Core module | Job                                                            |
+|-------------|----------------------------------------------------------------|
+| `args`      | Values of `-j` and `--buffer-mem`                              |
+| `walk`      | `-r`, `--include`, `--exclude`, `--exclude-dir`                |
+| `rotation`  | `--rotated`: each rotation family oldest first                 |
+| `input`     | Opening inputs, gzip and binary detection, line-aligned blocks |
+| `gzip`      | Decompressing every member of a gzip stream                    |
+| `segments`  | Cutting large plain files into ranges                          |
+| `ordered`   | Writing results in input order                                 |
+| `spill`     | Buffers with a shared memory budget and temporary files        |
+| `output`    | Standard output, including the Windows console                 |
 
 ## From arguments to work
 
@@ -47,12 +47,12 @@ The walk finishes before any file is read, and lists each directory in name orde
 
 What a lane takes as one unit of work differs by tool:
 
-| Tool | Unit |
-|---|---|
-| `pl-cat` | An input |
-| `pl-grep`, ordered | A group of up to 16 small files, or one segment or other input |
-| `pl-grep`, `--unordered` or `-q` | One segment or input |
-| `pl-stat` | A segment or other input |
+| Tool                             | Unit                                                           |
+|----------------------------------|----------------------------------------------------------------|
+| `pl-cat`                         | An input                                                       |
+| `pl-grep`, ordered               | A group of up to 16 small files, or one segment or other input |
+| `pl-grep`, `--unordered` or `-q` | One segment or input                                           |
+| `pl-stat`                        | A segment or other input                                       |
 
 A plain regular file longer than 8 MiB is cut into segments of about that size, whatever `-j` is. A line belongs to the segment it starts in. Gzip files, stdin and pipes are not split, and `pl-grep` does not split with `-m`, or with `-n` when it prints lines. A file is small at 64 KiB or less, as stored.
 
@@ -143,11 +143,11 @@ The expression is `AGGREGATE[, ...] [by FIELD[, ...]] [order by KEY [asc|desc]] 
 
 How a lane reads a line depends on the expression:
 
-| Case | What is read |
-|---|---|
-| `count` alone | Nothing: every line counts |
-| Fields, without `--raw` | The line is parsed as JSON |
-| `--raw` with `by line` | The line's text, without `\n` or `\r\n`, is the group |
+| Case                    | What is read                                          |
+|-------------------------|-------------------------------------------------------|
+| `count` alone           | Nothing: every line counts                            |
+| Fields, without `--raw` | The line is parsed as JSON                            |
+| `--raw` with `by line`  | The line's text, without `\n` or `\r\n`, is the group |
 
 A line that is not JSON, or lacks a field the expression needs, or has it with the wrong type, is skipped. The total is reported on stderr.
 
