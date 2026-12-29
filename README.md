@@ -120,6 +120,16 @@ To build from source, with Rust 1.85 or later:
 cargo install --locked pipelane-cat pipelane-grep pipelane-stat
 ```
 
+## Examples
+
+Questions answered on public data, each with a script to fetch it:
+
+| Example | Data | Shows |
+|---|---|---|
+| [What happened on GitHub?](examples/gharchive/README.md) | a day of GH Archive events | `pl-stat` on JSON Lines |
+| [Who is guessing SSH passwords?](examples/openssh/README.md) | an OpenSSH log from Loghub | `pl-grep -o`, `pl-stat --raw` |
+| [What did the NASA web server see?](examples/nasa-http/README.md) | a month of web access logs | percentiles by file type, context lines |
+
 ## Gzip input
 
 Gzip is detected by content, not by name, and files of several members are read in full. Zero padding after the stream is ignored. Any other trailing data is reported as an error, unlike `zcat -f`, which copies it through. What could be read from a damaged file is still used.
@@ -218,4 +228,8 @@ On 16 files, `pl-grep` is ahead when both tools keep file order. When neither do
 
 Not measured: data larger than memory, uncached reads, and directory trees larger than the one above. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`.
 
-See [the plan](docs/plan.md) and [contributing](CONTRIBUTING.md).
+## More
+
+- [Architecture](docs/ARCHITECTURE.md): how the three tools run
+- [Decisions](docs/decisions.md): why they work that way
+- [Plan](docs/plan.md) and [contributing](CONTRIBUTING.md)

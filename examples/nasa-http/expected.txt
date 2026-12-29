@@ -1,0 +1,30 @@
+## Responses by status
+line	count
+200	5
+404	3
+304	1
+500	1
+
+## The ten paths most often not found
+line	count
+/missing.html	2
+/old/page	1
+
+## The five busiest hours of the day
+line	count
+13	5
+00	3
+14	2
+
+## Size of successful responses, in bytes, by file type
+type	count	p50(bytes)	p95(bytes)	p99(bytes)	max(bytes)
+gif	2	500	500	500	500
+html	1	1000	1000	1000	1000
+mpg	1	90000	90000	90000	90000
+other	1	300	300	300	300
+
+## The first server error, and the three requests before it
+c.example - - [01/Jul/1995:13:00:04 -0400] "GET /missing.html HTTP/1.0" 404 -
+d.example - - [01/Jul/1995:13:00:05 -0400] "GET /old/page HTTP/1.0" 404 -
+a.example - - [01/Jul/1995:13:00:06 -0400] "GET /index.html HTTP/1.0" 304 0
+b.example - - [01/Jul/1995:13:00:07 -0400] "GET /cgi-bin/form HTTP/1.0" 500 -

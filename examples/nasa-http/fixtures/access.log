@@ -1,0 +1,10 @@
+a.example - - [01/Jul/1995:00:00:00 -0400] "GET /index.html HTTP/1.0" 200 1000
+b.example - - [01/Jul/1995:00:00:01 -0400] "GET /images/logo.gif HTTP/1.0" 200 500
+a.example - - [01/Jul/1995:00:00:02 -0400] "GET /images/logo.gif HTTP/1.0" 200 500
+c.example - - [01/Jul/1995:13:00:03 -0400] "GET /missing.html HTTP/1.0" 404 -
+c.example - - [01/Jul/1995:13:00:04 -0400] "GET /missing.html HTTP/1.0" 404 -
+d.example - - [01/Jul/1995:13:00:05 -0400] "GET /old/page HTTP/1.0" 404 -
+a.example - - [01/Jul/1995:13:00:06 -0400] "GET /index.html HTTP/1.0" 304 0
+b.example - - [01/Jul/1995:13:00:07 -0400] "GET /cgi-bin/form HTTP/1.0" 500 -
+e.example - - [01/Jul/1995:14:00:08 -0400] "GET /movies/launch.mpg HTTP/1.0" 200 90000
+e.example - - [01/Jul/1995:14:00:09 -0400] "GET / HTTP/1.0" 200 300
