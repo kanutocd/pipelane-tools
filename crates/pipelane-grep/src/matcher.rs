@@ -89,6 +89,9 @@ impl Matcher {
 
     /// The bounds of the first matching line at or after `at`, without its
     /// newline.
+    // The plain search and the context each call this. Without the attribute it
+    // is not inlined into either, which costs the plain search a few percent.
+    #[inline(always)]
     pub(crate) fn next_match(&self, block: &[u8], mut at: usize) -> Option<(usize, usize)> {
         while at < block.len() {
             let start = match &self.block {
