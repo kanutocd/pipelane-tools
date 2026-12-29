@@ -149,7 +149,7 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 15: examples on public data
 - [X] Phase 16: `pl-grep -v`
 - [X] Phase 17: `pl-grep -o`, and `pl-stat --raw`
-- [ ] Phase 18: `order by` and `limit`, then release 0.6
+- [X] Phase 18: `order by` and `limit`, then release 0.6
 - [ ] Phase 19: context lines, then release 0.7
 
 ## Phases
