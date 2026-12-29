@@ -5,6 +5,11 @@ uncompressed text pl-grep against rg.
     cargo build --release --locked
     python3 scripts/bench.py > bench.md
 
+Each table has a key, such as single.frequent. --only takes keys, whole sets
+(single) or one case in every set (frequent); --list prints the keys.
+
+    python3 scripts/bench.py --only single.frequent,plain.frequent
+
 To compare with a published version on the same machine:
 
     cargo install --locked --version 0.2.0 --root target/baseline \\
@@ -32,6 +37,42 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILES = 16
 PATHS = ["/", "/login", "/search", "/cart", "/checkout", "/api/items"]
+
+
+# The second half of a key, for each table title. The first half is the set.
+CASES = {
+    "search, rare matches": "rare",
+    "search, frequent matches": "frequent",
+    "search, regular expression": "regex",
+    "search": "search",
+    "decompress": "cat",
+    "print": "cat",
+    "aggregate": "stat",
+}
+# The cases of each set, in the order they run.
+KEYS = {
+    "similar": ["rare", "frequent", "cat", "stat"],
+    "skewed": ["rare", "frequent", "cat", "stat"],
+    "plain": ["rare", "frequent", "regex", "stat"],
+    "single": ["rare", "frequent", "regex", "stat"],
+    "many": ["search", "cat", "stat"],
+}
+
+
+def select(only, plain_only):
+    """The keys to run. Empty `only` means all of them."""
+    keys = [f"{name}.{case}" for name, cases in KEYS.items() for case in cases
+            if not (plain_only and name in ("similar", "skewed"))]
+    wanted = [w for w in only.replace(",", " ").split() if w]
+    if not wanted:
+        return set(keys)
+    chosen = set()
+    for word in wanted:
+        found = [k for k in keys if word == k or word in k.split(".")]
+        if not found:
+            raise SystemExit(f"nothing is called {word!r}; see --list")
+        chosen.update(found)
+    return chosen
 
 
 def generate(directory, shares, compressed=True):
@@ -260,11 +301,18 @@ def main():
     parser.add_argument("--work", type=Path, default=ROOT / "target/bench")
     parser.add_argument("--plain-only", action="store_true",
                         help="only the cases on uncompressed text")
+    parser.add_argument("--only", default="",
+                        help="keys, sets or cases to run, separated by commas")
+    parser.add_argument("--list", action="store_true", help="print the keys and exit")
     parser.add_argument("--baseline", type=Path,
                         help="directory of other builds of the tools to time too")
     parser.add_argument("--label", default="baseline",
                         help="what to call the --baseline rows")
     args = parser.parse_args()
+    if args.list:
+        print("\n".join(f"{n}.{c}" for n, cases in KEYS.items() for c in cases))
+        return
+    chosen = select(args.only, args.plain_only)
     for directory in filter(None, (args.bin, args.baseline)):
         for tool in ("pl-grep", "pl-cat", "pl-stat"):
             if not (directory / tool).exists():
@@ -274,6 +322,8 @@ def main():
     missing = sorted(t for t in ("zgrep", "zcat", "rg", "agrind") if not shutil.which(t))
     print(f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs, "
           f"{args.size_mb} MiB of text per set, median of {args.runs}.")
+    if args.only:
+        print(f"\nOnly: {args.only}.")
     print("\nPeak RSS cannot read below the size of this script, about 17 MiB. "
           "For rg on one file it can include the mapped file.")
     if args.baseline:
@@ -288,28 +338,31 @@ def main():
     skewed = [total // 2] + [total // 2 // (FILES - 1)] * (FILES - 1)
     tools = args.bin.resolve()
     baseline = args.baseline.resolve() if args.baseline else None
-    sets = []
-    if not args.plain_only:
-        sets += [("Similar files", "even", even, True, cases),
-                 ("Oldest file holds half", "skewed", skewed, True, cases)]
-    sets += [("Plain files", "plain", even, False, plain_cases),
-             ("One plain file", "single", [total], False, plain_cases)]
-    for label, folder, shares, compressed, make_cases in sets:
+
+    def picked(name, rows):
+        """The tables of a set that were asked for, with the baseline's rows."""
+        return [(title, list(with_baseline(r, tools, baseline, args.label)))
+                for title, r in rows if f"{name}.{CASES[title]}" in chosen]
+
+    sets = [("similar", "Similar files", "even", even, True, cases),
+            ("skewed", "Oldest file holds half", "skewed", skewed, True, cases),
+            ("plain", "Plain files", "plain", even, False, plain_cases),
+            ("single", "One plain file", "single", [total], False, plain_cases)]
+    for name, label, folder, shares, compressed, make_cases in sets:
+        if not any(key.startswith(f"{name}.") for key in chosen):
+            continue
         directory = args.work / folder
         files = generate(directory, shares, compressed)
-        compared = [(title, list(with_baseline(rows, tools, baseline, args.label)))
-                    for title, rows in make_cases(tools, files)]
-        report(label, compared, directory, args.work, missing, args.runs)
+        report(label, picked(name, make_cases(tools, files)), directory, args.work, missing, args.runs)
         # The sets are large; keep one at a time on disk.
         shutil.rmtree(directory)
 
-    directory = args.work / "many"
-    generate_tree(directory, args.tree_files)
-    compared = [(title, list(with_baseline(rows, tools, baseline, args.label)))
-                for title, rows in tree_cases(tools)]
-    report(f"{args.tree_files} small files", compared, directory, args.work, missing,
-           args.runs)
-    shutil.rmtree(directory)
+    if any(key.startswith("many.") for key in chosen):
+        directory = args.work / "many"
+        generate_tree(directory, args.tree_files)
+        report(f"{args.tree_files} small files", picked("many", tree_cases(tools)),
+               directory, args.work, missing, args.runs)
+        shutil.rmtree(directory)
 
 
 if __name__ == "__main__":

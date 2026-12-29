@@ -14,6 +14,14 @@ on:
         description: "Published version to compare with; empty for none"
         type: string
         default: "0.2.0"
+      only:
+        description: "Keys, sets or cases to run, such as single.frequent; empty for all"
+        type: string
+        default: ""
+      runs:
+        description: "Timed runs of each command; the median is reported"
+        type: string
+        default: "5"
       profile:
         description: "Profile ordered pl-grep instead of benchmarking"
         type: boolean
@@ -31,7 +39,11 @@ jobs:
           toolchain: stable
       - if: ${{ !inputs.profile }}
         run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - if: ${{ !inputs.plain_only && !inputs.profile }}
+      # Only the aggregate cases on gzip files need it.
+      - if: >-
+          ${{ !inputs.plain_only && !inputs.profile &&
+          (inputs.only == '' || contains(inputs.only, 'stat') ||
+          contains(inputs.only, 'similar') || contains(inputs.only, 'skewed')) }}
         run: cargo install ag --locked --version 0.19.5
       - run: cargo build --release --locked
       - name: Build the published version
@@ -62,8 +74,10 @@ jobs:
           BASELINE: ${{ inputs.baseline }}
           PLAIN_ONLY: ${{ inputs.plain_only }}
           SIZE_MB: ${{ inputs.size_mb }}
+          ONLY: ${{ inputs.only }}
+          RUNS: ${{ inputs.runs }}
         run: |
-          options=(--size-mb "$SIZE_MB")
+          options=(--size-mb "$SIZE_MB" --runs "$RUNS" --only "$ONLY")
           if [ "$PLAIN_ONLY" = true ]; then options+=(--plain-only); fi
           if [ -n "$BASELINE" ]; then options+=(--baseline target/baseline/bin --label "$BASELINE"); fi
           python3 scripts/bench.py "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

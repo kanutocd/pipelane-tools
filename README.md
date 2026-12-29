@@ -226,7 +226,7 @@ On 16 files, `pl-grep` is ahead when both tools keep file order. When neither do
 
 `pl-stat` took 2.59 s on the one file with default lanes, and 7.07 s with `-j1`.
 
-Not measured: data larger than memory, uncached reads, and directory trees larger than the one above. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`.
+Not measured: data larger than memory, uncached reads, and directory trees larger than the one above. To run the uncompressed cases alone, use `python3 scripts/bench.py --plain-only`. To run single tables, use `--only`, as in `--only single.frequent`; `--list` prints their keys.
 
 ## More
 
