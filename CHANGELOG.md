@@ -10,6 +10,7 @@ Investigations on public data.
 - `order by` and `limit` in `pl-stat` expressions.
 - Examples on a day of GitHub events and on an OpenSSH log.
 - `--help` of all three tools is laid out with examples, and each crate README shows it.
+- Known slowdown: `pl-grep` searches of plain files with frequent matches take about 3–5% longer than in 0.5.0, from the change that added `-v` and `-o`.
 
 ## 0.5.0 - 2026-12-28
 
