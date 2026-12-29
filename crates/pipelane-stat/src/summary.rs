@@ -169,7 +169,8 @@ pub struct TooManyGroups;
 #[derive(Default, Debug)]
 pub struct Summary {
     pub groups: BTreeMap<Vec<Key>, Group>,
-    /// Lines left out: not JSON, or a field missing or of the wrong type.
+    /// Lines left out: not JSON, a field missing or of the wrong type, or with
+    /// `--raw` not a number.
     pub skipped: u64,
 }
 
@@ -199,8 +200,18 @@ impl Summary {
         block: &[u8],
     ) -> Result<(), TooManyGroups> {
         for line in block.split_inclusive(|&b| b == b'\n') {
-            let (key, values) = if expression.raw && !expression.by.is_empty() {
-                (vec![text(line)], Vec::new())
+            let (key, values) = if expression.raw {
+                let mut values = Vec::new();
+                // The only field is `line`, so there is at most one.
+                if !expression.fields.is_empty() {
+                    let Some(value) = number(line) else {
+                        self.skipped += 1;
+                        continue;
+                    };
+                    values.push(value);
+                }
+                let by = !expression.by.is_empty();
+                (by.then(|| text(line)).into_iter().collect(), values)
             } else if expression.needs_json() {
                 let Some(found) = read(expression, line) else {
                     self.skipped += 1;
@@ -259,6 +270,12 @@ fn text(line: &[u8]) -> Key {
         None => line,
     };
     Key::Text(String::from_utf8_lossy(line).into_owned())
+}
+
+/// A raw line as a finite number, ignoring the spaces around it.
+fn number(line: &[u8]) -> Option<f64> {
+    let text = std::str::from_utf8(line.trim_ascii()).ok()?;
+    text.parse().ok().filter(|n: &f64| n.is_finite())
 }
 
 /// The group and the field values of one line, if it has all of them.

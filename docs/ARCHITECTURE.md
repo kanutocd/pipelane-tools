@@ -150,10 +150,11 @@ How a lane reads a line depends on the expression:
 | `count` alone           | Nothing: every line counts                            |
 | Fields, without `--raw` | The line is parsed as JSON                            |
 | `--raw` with `by line`  | The line's text, without `\n` or `\r\n`, is the group |
+| `--raw` with `sum(line)` and the like | The line as a number, without surrounding spaces |
 
 A line that is not JSON, or lacks a field the expression needs, or has it with the wrong type, is skipped. The total is reported on stderr.
 
-With `--raw`, `line` is the only field and it cannot be used as a number. Bytes that are not UTF-8 are replaced.
+With `--raw`, `line` is the only field. After `by` it is text, and bytes that are not UTF-8 are replaced. Inside an aggregate it is a number: a line that is not a finite one is skipped and counted.
 
 The table is printed only at the end. Ordered mode merges summaries in input order, so for files, sums come out the same from run to run and for any `-j`. With `--unordered`, or blocks of stdin whose sizes vary, the last digits of a sum or average can differ. Percentiles use a log-bucket sketch, within 1% of the exact value.
 

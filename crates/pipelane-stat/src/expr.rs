@@ -42,7 +42,8 @@ pub struct Expression {
     /// Each field that an aggregate reads, once.
     pub fields: Vec<String>,
     pub by: Vec<String>,
-    /// Lines are read as text in the field `line`, not as JSON.
+    /// Lines are not JSON: the only field is `line`, which is text after `by`
+    /// and a number inside an aggregate.
     pub raw: bool,
     pub order: Option<Order>,
     pub limit: Option<usize>,
@@ -58,9 +59,6 @@ impl Expression {
     pub fn into_raw(mut self) -> Result<Self, String> {
         if let Some(field) = self.fields.iter().chain(&self.by).find(|f| *f != "line") {
             return Err(format!("with --raw the only field is line, not {field}"));
-        }
-        if !self.fields.is_empty() {
-            return Err("with --raw, line is text and not a number".to_owned());
         }
         self.raw = true;
         Ok(self)
