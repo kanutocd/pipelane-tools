@@ -334,3 +334,10 @@ From [a `Bench` run](https://github.com/kanutocd/pipelane-tools/actions/runs/521
 - `order` needs `by` and a key, because a bare `desc` is ambiguous with several aggregates.
 - Raw lines need `--raw`. Exposing `line` implicitly would be ambiguous for JSON that has a `line` key.
 - Context output follows GNU `grep`, not a `zgrep` loop, so `--` also separates files. Context tests compare against `grep` on decompressed copies.
+
+## 2026-12-29: 0.7.1 adds numeric lines and showcases
+
+- Aggregates on `line` go into a patch release. They only turn a usage error into a result, so nothing that works today changes.
+- Text after `by`, a number inside an aggregate: the place in the expression decides, so no new flag is needed.
+- Showcases must let anyone fetch large data, and show composability and the expression language first.
+- The slowdown gets one or two attempts with a fixed bar, because earlier ones did not move it. A new crate is avoided, as it needs a first publish by hand and trusted publishing. Moving the matcher into `pipelane-tools-core` bends the rule that code moves there when a second binary needs it, so note that again if it is kept.

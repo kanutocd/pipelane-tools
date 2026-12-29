@@ -151,6 +151,9 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 - [X] Phase 17: `pl-grep -o`, and `pl-stat --raw`
 - [X] Phase 18: `order by` and `limit`, then release 0.6
 - [X] Phase 19: context lines, then release 0.7
+- [ ] Phase 20: numbers from `line` with `--raw`
+- [ ] Phase 21: showcases on large data, then release 0.7.1
+- [ ] Phase 22: the plain-search slowdown, time-boxed
 
 ## Phases
 
@@ -176,6 +179,9 @@ With file arguments, each lane summarizes one file and `try_reduce` merges the s
 | 17. Only matching    | `pl-grep -o`; `pl-stat --raw`                  | `-o` matches `zgrep -o`; the SSH example needs no `sed`                                      |
 | 18. Top N and 0.6    | `order by`, `limit`; release                   | Results match a serial pass; "top 10" is one command; examples use the released binaries     |
 | 19. Context and 0.7  | `-A`, `-B`, `-C`, `--no-group-separator`       | Same output as GNU `grep` on decompressed copies; released                                   |
+| 20. Numeric lines    | Aggregates on `line` with `--raw`             | All aggregates work on `pl-grep -o` output; same results as a serial pass                    |
+| 21. Showcases, 0.7.1 | Sized `fetch.sh`, richer READMEs; release     | Large data is one argument away; commands and output are in each README and checked          |
+| 22. Slowdown         | At most two attempts                          | Passes the limit below, or stays documented as known                                         |
 
 Hardening tests cover corrupt gzip, unreadable files, long lines, invalid UTF-8, `head`, and quiet stdin.
 
@@ -264,6 +270,25 @@ The examples come first, and what is awkward in them drives the rest.
 ## 0.7: context lines
 
 `--` separates groups that are not adjacent, including across files, with or without `-h`, as GNU `grep` does. `--no-group-separator` removes it. The first version reads on one lane when context is asked for, as `-n` does. With `--unordered`, a context group is never split.
+
+## 0.7.1: numbers from raw lines, and showcases
+
+**Numeric lines.** With `--raw`, `line` stays text after `by` and is read as a number inside an aggregate. Spaces around it are ignored. A line that is not a finite number is skipped and counted, as with JSON, so in `count, avg(line)` the count covers only numbers. `-o` has no capture groups, so a number after a key takes two passes:
+
+```sh
+pl-grep -o 'ms=[0-9]+' app.log | pl-grep -o '[0-9]+$' | pl-stat --raw 'p99(line)'
+```
+
+**Showcases.** Anyone who wants to try the tools on a lot of data can fetch it.
+
+- Each `fetch.sh` takes an optional size argument. The default stays small. It says roughly how much it will download before it starts.
+- GH Archive takes a range of days, and is the way to very large data. NASA takes `jul`, `aug` or both, which is all there is. OpenSSH takes `full` for Loghub's complete log.
+- Each README shows the commands and their real output, and names the data the output came from. A check compares the commands with `run.sh`.
+- Lead with composability (`pl-cat`, `pl-grep`, `pl-stat` and ordinary Unix tools in one pipe) and with expressions such as `count, p50(bytes), p95(bytes), p99(bytes), max(bytes) by type order by count desc limit 6`.
+- No timings in the example READMEs. Speed figures stay in the main README.
+- A range of days is checked for the fields the queries need, and large group counts set `--max-groups`.
+
+**Slowdown.** Searches of plain files with frequent matches are slower than in 0.5.0. The first attempt moves the `-v` and `-o` matcher into `pipelane-tools-core`, on its own branch. It is kept only if two `Bench` runs both show the `-j1` frequent-match rows at least 3% faster than 0.7.0, with no other row worse. It never holds up 0.7.1.
 
 ## Benchmarks
 
